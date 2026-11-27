@@ -14,3 +14,4 @@
 - Organized provisioning, Ansible roles, schemas, integration handoffs and acceptance tests in the RC2 layout.
 - Added configurable Proxmox resources, exact managed host-group and DNS reconciliation, and a full backup snapshot receipt with restore identity checks.
 - Added a disposable enrolled-client reboot probe for keytab, Kerberos, NSS and PAM account policy.
+- Configure chrony before IPA installation so the upstream nested client can skip NTP and preserve its server time configuration.

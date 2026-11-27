@@ -18,7 +18,7 @@
     ipaserver_reverse_zones: "{{ [directory.server.reverse_zone] }}"
     ipaserver_forwarders: "{{ directory.server.forwarders }}"
     ipaserver_forward_policy: only
-    ipaclient_ntp_servers: "{{ directory.server.time_servers }}"
+    ipaclient_no_ntp: true
     ipabasedn: "{{ 'dc=' ~ directory.domain.split('.') | join(',dc=') }}"
     managed_clients: "{{ directory.clients | rejectattr('profile', 'equalto', 'arch') | list }}"
   tasks:

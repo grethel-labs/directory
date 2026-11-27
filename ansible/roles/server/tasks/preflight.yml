@@ -30,6 +30,22 @@
     state: present
     disable_gpg_check: false
     install_weak_deps: false
+- name: Configure chrony from the approved time sources
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/chronyd -p -f %s
+  register: directory_chrony_config
+
+- name: Apply the dedicated time configuration
+  ansible.builtin.systemd_service:
+    name: chronyd
+    enabled: true
+    state: "{{ 'restarted' if directory_chrony_config.changed else 'started' }}"
+
 - name: Require a synchronized server clock before Kerberos configuration
   ansible.builtin.command: chronyc waitsync 30 0.5
   changed_when: false

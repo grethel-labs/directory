@@ -1,0 +1,9 @@
+# Time configuration for this dedicated IPA server.
+{% for upstream in directory.server.time_servers %}
+server {{ upstream }} iburst
+{% endfor %}
+driftfile /var/lib/chrony/drift
+makestep 1.0 3
+rtcsync
+leapsectz right/UTC
+logdir /var/log/chrony
