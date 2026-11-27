@@ -3,7 +3,7 @@
 | Profile | Upstream evidence | Project qualification |
 | --- | --- | --- |
 | Rocky Linux 9.9 x86_64 server on Proxmox | Official Rocky image and repositories. Red Hat documents equivalent IdM server requirements on RHEL 9. | Pending Proxmox apply and end-to-end acceptance. |
-| Rocky Linux 9.9 aarch64 disposable server | Official Rocky image and repositories. | Signed package installation and live integrated service, DNS, Kerberos and CA-verified LDAPS probes passed after fixture recovery. Clean apply and remaining acceptance gates are open. |
+| Rocky Linux 9.9 aarch64 disposable server | Official Rocky image and repositories. | Signed package installation, live integrated service checks, zero-change reconciliation and an unattended encrypted restore with pinned-CA health passed. An uninterrupted clean apply remains open. |
 | Rocky Linux 9.9 client | Native ipa-client RPM. | Pending enrollment, access and reboot tests. |
 | Ubuntu 24.04 LTS client | Ubuntu Universe freeipa-client. | ARM cloud image boot and pinned package installation passed. Enrollment, PAM/NSS, homes and reboot remain pending. |
 | Fedora 44 client | Fedora freeipa-client RPM. | Disposable ARM enrollment, repeat enrollment, reboot, Kerberos, NSS, PAM login, home creation and offline-to-online revocation passed. |
