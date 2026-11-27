@@ -36,3 +36,8 @@ policy:
   login_members: [example-user]
   web_members: [example-user]
   sudo_members: []
+  web_application_groups:
+    - name: identity-netbird
+      members: []
+    - name: identity-wiki
+      members: [example-user]

@@ -25,6 +25,13 @@
     - {name: directory-web, members: "{{ directory.policy.web_members }}"}
     - {name: directory-sudo, members: "{{ directory.policy.sudo_members }}"}
 
+- name: Reconcile exact application entitlement groups
+  freeipa.ansible_freeipa.ipagroup:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item.name }}"
+    user: "{{ item.members }}"
+  loop: "{{ directory.policy.web_application_groups | default([]) }}"
+
 - name: Pre-create each client principal
   freeipa.ansible_freeipa.ipahost:
     ipaadmin_password: "{{ ipaadmin_password }}"

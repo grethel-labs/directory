@@ -288,6 +288,32 @@
           "maxItems": 256,
           "uniqueItems": true
         },
+        "web_application_groups": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "members"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^identity-[a-z0-9][a-z0-9-]{0,20}$",
+                "not": {"const": "identity-admins"}
+              },
+              "members": {
+                "type": "array",
+                "maxItems": 256,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+                }
+              }
+            }
+          }
+        },
         "services": {
           "type": "array",
           "maxItems": 64,

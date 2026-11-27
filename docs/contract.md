@@ -4,9 +4,9 @@ Run `bin/service OPERATION --config PATH --format json` from a controller with t
 
 | Operation | Versioned configuration behavior |
 | --- | --- |
-| validate | Check schema, addressing, unique host identities and access memberships locally. |
+| validate | Check schema, addressing, unique host identities and access memberships locally. Optional application group memberships must be subsets of web eligibility. |
 | plan | Emit a redacted, deterministic apply summary without resolving secrets or contacting hosts. |
-| apply | Reconcile the dedicated IPA guest, DNS and declared account, HBAC, sudo and optional LDAPS policy. |
+| apply | Reconcile the dedicated IPA guest, DNS, accounts, entitlement groups, HBAC, sudo and optional LDAPS policy. |
 | status, health | Observe service state and, for health, exercise DNS, Kerberos, LDAPS and HTTPS. |
 | enroll, unenroll | Select one declared client with `--target FQDN`. |
 | backup | Produce a full IPA backup, verify its encrypted off-host snapshot and return its full `snapshot_id`. |

@@ -139,6 +139,10 @@ def validate_topology(config):
     for group in ('login_members', 'web_members', 'sudo_members'):
         if not set(policy[group]).issubset(users):
             raise InvalidConfig
+    applications = policy.get('web_application_groups', [])
+    if (len({app['name'] for app in applications}) != len(applications)
+            or any(not set(app['members']).issubset(policy['web_members']) for app in applications)):
+        raise InvalidConfig
     if (not any(users[name]['enabled'] for name in policy['login_members'])
             or not set(policy['sudo_members']).issubset(policy['login_members'])):
         raise InvalidConfig

@@ -67,6 +67,25 @@ class DirectoryContractTest(unittest.TestCase):
         self.assertEqual(self.exercise('restore')[0], 4)
         self.assertEqual(self.exercise('enroll', target=target)[0], 2)
 
+    def test_application_groups_require_unique_names_and_web_eligibility(self):
+        import yaml
+
+        config = yaml.safe_load(self.example)
+        applications = [
+            {'name': 'identity-netbird', 'members': ['example-user']},
+            {'name': 'identity-wiki', 'members': []},
+        ]
+        config['policy']['web_application_groups'] = applications
+        self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 0)
+        for invalid in (
+            [applications[0], {'name': 'identity-netbird', 'members': []}],
+            [{'name': 'identity-admins', 'members': []}],
+            [{'name': 'identity-wiki', 'members': ['undeclared']}],
+        ):
+            with self.subTest(groups=invalid):
+                config['policy']['web_application_groups'] = invalid
+                self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 2)
+
 
     def test_restore_requires_exact_disposable_target_confirmation(self):
         drill = self.example.replace('environment: example', 'environment: drill')

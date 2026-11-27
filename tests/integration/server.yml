@@ -110,6 +110,23 @@
             ('member: uid=' ~ acceptance_denied ~ ',cn=users,cn=accounts,' ~ base_dn)
             in group_read.stdout_lines
 
+        - name: Confirm configured application groups expose only their declared members
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                   -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                   -b, "cn=groups,cn=accounts,{{ base_dn }}", "(cn={{ item.name }})", cn, ipaUniqueID, member]
+          vars:
+            observed_members: >-
+              {{ application_group_read.stdout_lines | select('match', '^member: ') | map('split', ',')
+                 | map('first') | map('replace', 'member: uid=', '') | sort }}
+          register: application_group_read
+          changed_when: false
+          failed_when: >-
+            application_group_read.rc != 0 or ('cn: ' ~ item.name) not in application_group_read.stdout_lines or
+            application_group_read.stdout_lines | select('match', '(?i)^ipaUniqueID: ') | list | length != 1 or
+            observed_members != (item.members | sort)
+          loop: "{{ directory.policy.web_application_groups | default([]) }}"
+
         - name: Confirm the bind cannot read unentitled users or the admins group
           ansible.builtin.command:
             argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",

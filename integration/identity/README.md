@@ -1,6 +1,6 @@
 # Authentik LDAPS handoff
 
-Identity owns the authentik LDAP source. Directory provisions a dedicated `authentik-sync` system account when `secrets.ldaps_bind` is supplied. Its explicit role grants read, search and compare for the listed synchronization attributes. The role adds Directory Server deny rules for this bind DN to restrict inherited read rights to entitled, enabled users, the synchronization group and its search bases. Verify actual visibility and write denial with the exact bind before enabling the source.
+Identity owns the authentik LDAP source. Directory provisions a dedicated `authentik-sync` system account when `secrets.ldaps_bind` is supplied. Its explicit role grants read, search and compare for the listed synchronization attributes. The role restricts inherited read rights to entitled, enabled users, the exact synchronization and application group entries, and the search bases. Verify visibility and write denial with the exact bind before enabling the source.
 
 | Setting | Value for the example domain |
 | --- | --- |
@@ -12,11 +12,11 @@ Identity owns the authentik LDAP source. Directory provisions a dedicated `authe
 | Additional User DN | `cn=users,cn=accounts` |
 | Additional Group DN | `cn=groups,cn=accounts` |
 | User filter | `(&(objectClass=person)(memberOf=cn=directory-web,cn=groups,cn=accounts,dc=ipa,dc=lab,dc=test)(!(nsAccountLock=TRUE)))` |
-| Group filter | `(&(objectClass=groupOfNames)(cn=directory-web))` |
+| Group filter | `(&(objectClass=groupOfNames)(|(cn=directory-web)(cn=identity-netbird)(cn=identity-wiki)))` for the declared example groups |
 | Mappings | `uid` username, `cn` name, `mail` email, `ipaUniqueID` stable object identity, `member` group membership |
 | Passwords | Disable password writeback and internal password updates. User authentication uses an LDAPS user bind. |
 
-Restrict TCP 636 to the identity host. Acceptance tests must exercise the exact TLS trust settings, permitted user and group lookups, ineligible account filtering, rejected write and wrong CA and wrong hostname. Revocation also requires the identity service to revoke existing sessions and synchronize entitlement changes.
+Declare each shared application entitlement in `policy.web_application_groups` with the same name Identity configures. Its direct members must be in `policy.web_members`. Clear a retiring group's members before removing it from the manifest. Removing its declaration withdraws bind visibility and leaves the IPA group object available for independent retirement. These groups grant application admission only. Restrict TCP 636 to the identity host. Acceptance tests must exercise the exact TLS trust settings, permitted user and group lookups, ineligible account filtering, rejected write, wrong CA and wrong hostname. Revocation also requires the identity service to revoke existing sessions and synchronize entitlement changes.
 
 [Authentik upstream FreeIPA source](https://main.goauthentik.io/users-sources/sources/directory-sync/freeipa/).
 [Directory Server access-control reference](https://docs.redhat.com/en/documentation/red_hat_directory_server/12/html-single/managing_access_control/index).
