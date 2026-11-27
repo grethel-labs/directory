@@ -23,6 +23,7 @@ clients:
   - fqdn: workstation01.ipa.lab.test
     address: 10.20.30.21
     profile: fedora-44
+    desktop_pam_service: lightdm
     ssh_user: ops
     ssh_port: 22
     enrollment_keytab: /run/credentials/directory/workstation01.keytab

@@ -2,7 +2,7 @@ import json
 import subprocess
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 class ScaffoldTest(unittest.TestCase):
     def run_service(self, op, config='examples/config.json'):
         return subprocess.run([str(ROOT / 'bin/service'), op, '--config', str(ROOT / config), '--format', 'json'], capture_output=True, text=True)

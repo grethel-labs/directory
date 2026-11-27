@@ -80,6 +80,31 @@
           failed_when: >-
             bind_read.rc != 0 or ('uid: ' ~ acceptance_allowed) not in bind_read.stdout_lines
 
+        - name: Confirm the bind can read the synchronization group
+          ansible.builtin.command:
+            argv:
+              - ldapsearch
+              - -LLL
+              - -x
+              - -H
+              - "ldaps://{{ directory.server.fqdn }}"
+              - -D
+              - "{{ bind_dn }}"
+              - -y
+              - "{{ temporary.path }}/bind"
+              - -b
+              - "cn=groups,cn=accounts,{{ base_dn }}"
+              - "(cn=directory-web)"
+              - member
+          register: group_read
+          changed_when: false
+          failed_when: >-
+            group_read.rc != 0 or
+            ('member: uid=' ~ acceptance_allowed ~ ',cn=users,cn=accounts,' ~ base_dn)
+            not in group_read.stdout_lines or
+            ('member: uid=' ~ acceptance_denied ~ ',cn=users,cn=accounts,' ~ base_dn)
+            in group_read.stdout_lines
+
         - name: Confirm an unexpected certificate name is rejected
           ansible.builtin.command:
             argv: [ldapsearch, -LLL, -x, -H, ldaps://127.0.0.1, -b, "", -s, base, "(objectClass=*)", namingContexts]
@@ -106,9 +131,53 @@
           register: bind_write
           changed_when: false
           failed_when: bind_write.rc != 50
+
+        - name: Generate a synthetic service request
+          ansible.builtin.command:
+            argv: [openssl, req, -new, -newkey, 'rsa:2048', -nodes, -keyout,
+                   "{{ temporary.path }}/tls.key", -out, "{{ temporary.path }}/tls.csr",
+                   -subj, "/CN={{ acceptance_client }}",
+                   -addext, "subjectAltName=DNS:{{ acceptance_client }}"]
+
+        - name: Issue two certified generations for the synthetic service
+          freeipa.ansible_freeipa.ipacert:
+            ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+            csr_file: "{{ temporary.path }}/tls.csr"
+            principal: "HTTP/{{ acceptance_client }}"
+            add: true
+            state: requested
+          register: cert_generations
+          loop: [original, replacement]
+
+        - name: Require a distinct replacement certificate
+          ansible.builtin.assert:
+            that:
+              - cert_generations.results[0].certificate.serial_number != cert_generations.results[1].certificate.serial_number
+
+        - name: Stage the issued leaf for hostname and CA checks
+          ansible.builtin.copy:
+            content: "{{ cert_generations.results[1].certificate.certificate | first }}"
+            dest: "{{ temporary.path }}/tls.crt"
+            mode: '0600'
+
+        - name: Verify the issued hostname and private CA
+          ansible.builtin.command:
+            argv: [openssl, verify, -CAfile, /etc/ipa/ca.crt, -verify_hostname,
+                   "{{ acceptance_client }}", "{{ temporary.path }}/tls.crt"]
+          changed_when: false
       always:
-        - name: Remove temporary authentication material
-          ansible.builtin.file:
-            path: "{{ temporary.path }}"
-            state: absent
-          when: temporary.path is defined
+        - name: Retire test certificates and clear temporary material
+          block:
+            - name: Revoke certificates issued during the disposable test
+              freeipa.ansible_freeipa.ipacert:
+                ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+                serial_number: "{{ item.certificate.serial_number }}"
+                state: revoked
+                revocation_reason: cessationOfOperation
+              loop: "{{ cert_generations.results | default([]) | selectattr('certificate', 'defined') | list }}"
+          always:
+            - name: Remove temporary authentication material
+              ansible.builtin.file:
+                path: "{{ temporary.path }}"
+                state: absent
+              when: temporary.path is defined

@@ -12,9 +12,14 @@ jobs:
           python-version: '3.12'
       - run: python3 -m pip install --require-hashes -r requirements.txt
       - run: python3 -m unittest discover -s tests
+      - name: Check repository whitespace and executable syntax
+        run: |
+          git show --check --oneline HEAD
+          python3 -m compileall -q src
+          sh -n tests/recovery/verify-restore.sh
       - name: Verify the collection and check playbook syntax
         env:
-          ANSIBLE_CONFIG: deploy/ansible/ansible.cfg
+          ANSIBLE_CONFIG: ansible/ansible.cfg
           ANSIBLE_COLLECTIONS_PATH: .ansible/collections
         run: |
           mkdir -p local
@@ -22,13 +27,16 @@ jobs:
           ansible-galaxy collection install --no-deps -p .ansible/collections local/freeipa.tar.gz
           printf '[ipa_server]\nipa.test.test\n[ipa_client]\nclient.test.test\n' > local/syntax.ini
           for play in apply status health backup restore enroll unenroll; do
-            ansible-playbook --syntax-check -i local/syntax.ini "deploy/ansible/$play.yml"
+            ansible-playbook --syntax-check -i local/syntax.ini "ansible/playbooks/$play.yml"
           done
-          ansible-playbook --syntax-check -i local/syntax.ini integration/acceptance/server.yml
+          ansible-playbook --syntax-check -i local/syntax.ini tests/integration/server.yml
       - name: Verify OpenTofu and validate the Proxmox configuration
+        env:
+          OPENTOFU_ENFORCE_GPG_VALIDATION: "true"
         run: |
           bin/fetch-artifact tofu-linux-amd64 local/tofu.zip
           unzip -q local/tofu.zip tofu -d local
-          local/tofu -chdir=deploy/tofu fmt -check
-          local/tofu -chdir=deploy/tofu init -backend=false -lockfile=readonly
-          local/tofu -chdir=deploy/tofu validate
+          local/tofu -chdir=infrastructure/proxmox fmt -check -recursive
+          local/tofu -chdir=infrastructure/proxmox init -backend=false -lockfile=readonly
+          local/tofu -chdir=infrastructure/proxmox validate
+          local/tofu -chdir=infrastructure/proxmox test

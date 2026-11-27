@@ -1,6 +1,6 @@
 # Directory CLI contract
 
-Run `bin/service OPERATION --config PATH --format json` from a controller with the pinned Python environment. The input is [versioned YAML](../examples/config.yaml) validated against the [strict JSON Schema](../config/schema.json) and network and identity invariants. The strict legacy JSON scaffold example retains its original outputs.
+Run `bin/service OPERATION --config PATH --format json` from a controller with the pinned Python environment. The input is [versioned YAML](../examples/config.yaml) validated against the [strict JSON Schema](../schemas/directory.schema.json) and network and identity invariants. The strict legacy JSON scaffold example retains its original outputs.
 
 | Operation | Versioned configuration behavior |
 | --- | --- |
@@ -9,8 +9,8 @@ Run `bin/service OPERATION --config PATH --format json` from a controller with t
 | apply | Reconcile the dedicated IPA guest, DNS and declared account, HBAC, sudo and optional LDAPS policy. |
 | status, health | Observe service state and, for health, exercise DNS, Kerberos, LDAPS and HTTPS. |
 | enroll, unenroll | Select one declared client with `--target FQDN`. |
-| backup | Produce a full IPA backup and verify its encrypted off-host snapshot. |
-| restore | Restore a selected full snapshot into an empty guest in the drill environment. |
+| backup | Produce a full IPA backup, verify its encrypted off-host snapshot and return its full `snapshot_id`. |
+| restore | Restore a selected full snapshot into an empty guest in the drill environment. Requires `--confirm-restore FQDN`. |
 | upgrade | Returns `not_implemented` while the package upgrade path is being qualified. |
 | destroy | Returns `unsupported`. Retire clients with `unenroll`. VM deletion requires separate custody and the OpenTofu resource protects against deletion. |
 

@@ -1,0 +1,32 @@
+name: Disposable directory acceptance
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: vars.DIRECTORY_DISPOSABLE_RUNNER == 'enabled'
+    runs-on: [self-hosted, directory-disposable]
+    timeout-minutes: 55
+    env:
+      ANSIBLE_CONFIG: ansible/ansible.cfg
+      ANSIBLE_COLLECTIONS_PATH: .ansible/collections
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Bootstrap pinned controller and collection
+        run: |
+          python3.12 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install --require-hashes -r requirements.txt
+          mkdir -p local
+          bin/fetch-artifact freeipa-collection local/freeipa.tar.gz
+          ansible-galaxy collection install --no-deps -p .ansible/collections local/freeipa.tar.gz
+      - name: Exercise the isolated server
+        run: |
+          . .venv/bin/activate
+          fixture=/run/directory-acceptance
+          test -f "$fixture/disposable"
+          bin/service apply --config "$fixture/directory.yaml" --format json
+          bin/service apply --config "$fixture/directory.yaml" --format json
+          bin/service health --config "$fixture/directory.yaml" --format json
+          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/server.yml
+          bin/service backup --config "$fixture/directory.yaml" --format json

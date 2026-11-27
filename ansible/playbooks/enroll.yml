@@ -3,10 +3,20 @@
   hosts: ipa_client
   become: true
   gather_facts: true
-  vars_files: [versions.yml]
+  vars_files: [../../profiles/versions.yml]
   tasks:
     - name: Verify client profile and identity
-      ansible.builtin.import_tasks: client-preflight.yml
+      ansible.builtin.import_role:
+        name: client
+        tasks_from: preflight
+
+    - name: Reject directory-login names that already have a local identity
+      ansible.builtin.command:
+        argv: [getent, -s, files, passwd, "{{ item }}"]
+      loop: "{{ directory.policy.login_members }}"
+      register: local_login_name
+      changed_when: false
+      failed_when: local_login_name.rc != 2
 
     - name: Check that IPA DNS is already delegated to this client
       ansible.builtin.command:

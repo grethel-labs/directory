@@ -22,17 +22,25 @@ resource "proxmox_virtual_environment_vm" "ipa" {
   on_boot   = true
 
   clone {
-    vm_id = var.template_id
-    full  = true
+    datastore_id = var.datastore
+    vm_id        = var.template_id
+    full         = true
   }
 
   cpu {
-    cores = 4
+    cores = var.vm_resources.cores
     type  = "host"
   }
 
   memory {
-    dedicated = 4096
+    dedicated = var.vm_resources.memory_mib
+  }
+
+  disk {
+    datastore_id = var.datastore
+    interface    = var.vm_resources.boot_interface
+    size         = var.vm_resources.disk_gib
+    discard      = var.vm_resources.discard
   }
 
   network_device {

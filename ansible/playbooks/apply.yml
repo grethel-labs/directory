@@ -3,7 +3,7 @@
   hosts: ipa_server
   become: true
   gather_facts: true
-  vars_files: [versions.yml]
+  vars_files: [../../profiles/versions.yml]
   vars:
     ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
     ipadm_password: "{{ lookup('ansible.builtin.file', directory.secrets.directory_manager) }}"
@@ -23,7 +23,9 @@
     managed_clients: "{{ directory.clients | rejectattr('profile', 'equalto', 'arch') | list }}"
   tasks:
     - name: Check platform and bootstrap dependencies
-      ansible.builtin.import_tasks: server-preflight.yml
+      ansible.builtin.import_role:
+        name: server
+        tasks_from: preflight
 
     - name: Configure integrated FreeIPA services
       ansible.builtin.include_role:
@@ -32,6 +34,16 @@
           no_log: true
           diff: false
 
+    - name: Require the integrated server to be running before policy changes
+      ansible.builtin.command: ipactl status
+      changed_when: false
+
     - name: Reconcile accounts and access
-      ansible.builtin.import_tasks: policy.yml
+      ansible.builtin.import_role:
+        name: users
+      no_log: true
+
+    - name: Reconcile host DNS
+      ansible.builtin.import_role:
+        name: dns
       no_log: true

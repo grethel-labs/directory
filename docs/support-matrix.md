@@ -3,7 +3,7 @@
 | Profile | Upstream evidence | Project qualification |
 | --- | --- | --- |
 | Rocky Linux 9.9 x86_64 server on Proxmox | Official Rocky image and repositories. Red Hat documents equivalent IdM server requirements on RHEL 9. | Pending Proxmox apply and end-to-end acceptance. |
-| Rocky Linux 9.9 aarch64 disposable server | Official Rocky image and repositories. | Pending local VM acceptance. |
+| Rocky Linux 9.9 aarch64 disposable server | Official Rocky image and repositories. | Boot, signed package installation and partial IPA setup observed. End-to-end acceptance pending. |
 | Rocky Linux 9.9 client | Native ipa-client RPM. | Pending enrollment, access and reboot tests. |
 | Ubuntu 24.04 LTS client | Ubuntu Universe freeipa-client. | Pending enrollment, PAM/NSS, homes and reboot tests. |
 | Fedora 44 client | Fedora freeipa-client RPM. | Pending enrollment, authselect and reboot tests. |
@@ -11,3 +11,9 @@
 | Ubuntu, Fedora or Arch server and multiserver IPA | Outside the dedicated server profile. | Unsupported. |
 
 [Ubuntu package catalog](https://packages.ubuntu.com/noble/freeipa-client) · [Fedora package catalog](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) · [ArchWiki manual client](https://wiki.archlinux.org/title/FreeIPA).
+
+The managed DNS profile supports IPv4 on octet-boundary networks and reserved private namespaces under `.test`, `.internal` or `.home.arpa`. A subdomain of an externally registered domain requires separately verified delegation and is outside this profile. IPv6 and RFC 2317 classless reverse delegation are outside this profile.
+
+See the IANA [root zone database](https://www.iana.org/domains/root/db) and [special-use domain list](https://www.iana.org/assignments/special-use-domain-names).
+
+See the [acceptance record](acceptance.md) for the individual executed checks.

@@ -3,7 +3,7 @@
   hosts: ipa_server
   gather_facts: true
   become: true
-  vars_files: [versions.yml]
+  vars_files: [../../profiles/versions.yml]
   tasks:
     - name: Require the drill profile and an empty guest
       ansible.builtin.stat:
@@ -12,10 +12,14 @@
       failed_when: existing_ipa.stat.exists or directory.environment != 'drill'
 
     - name: Install the same IPA build and verify guest identity
-      ansible.builtin.import_tasks: server-preflight.yml
+      ansible.builtin.import_role:
+        name: server
+        tasks_from: preflight
 
     - name: Verify recovery references and transport tool
-      ansible.builtin.import_tasks: restic-runtime.yml
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: runtime
 
     - name: Verify and restore the selected encrypted snapshot
       block:
@@ -36,15 +40,32 @@
             paths: "{{ restore_stage.path }}/var/lib/ipa/backup"
             recurse: true
             file_type: file
-            patterns: [rpm.tsv, header]
+            patterns: [rpm.tsv, identity.json, header]
           register: restored_files
 
-        - name: Require exactly one inventory and one header
+        - name: Require exactly one inventory, identity and full backup header
           ansible.builtin.assert:
             that:
-              - restored_files.matched == 2
+              - restored_files.matched == 3
               - restored_files.files | selectattr('path', 'search', '/inventory-[^/]+/rpm[.]tsv$') | list | length == 1
+              - restored_files.files | selectattr('path', 'search', '/inventory-[^/]+/identity[.]json$') | list | length == 1
               - restored_files.files | selectattr('path', 'search', '/ipa-full-[0-9-]+/header$') | list | length == 1
+
+        - name: Read the original server identity
+          ansible.builtin.slurp:
+            src: "{{ restored_files.files | map(attribute='path') | select('search', '/identity[.]json$') | first }}"
+          register: original_identity
+
+        - name: Require the original address, realm and profile
+          ansible.builtin.assert:
+            that:
+              - original_identity.content | b64decode | from_json == expected_identity
+          vars:
+            expected_identity:
+              fqdn: "{{ directory.server.fqdn }}"
+              address: "{{ directory.server.address }}"
+              realm: "{{ directory.realm }}"
+              profile: "{{ directory.server.profile }}"
 
         - name: Check the original IPA, directory, CA and DNS builds
           ansible.builtin.slurp:
@@ -69,6 +90,7 @@
             argv:
               - ipa-restore
               - --unattended
+              - --no-logs
               - "{{ (restored_files.files | map(attribute='path') | select('search', '/header$') | first) | dirname }}"
           no_log: true
 

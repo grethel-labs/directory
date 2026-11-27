@@ -10,3 +10,6 @@
 - Pinned Rocky Linux, FreeIPA RPMs, ansible-freeipa, OpenTofu, the Proxmox provider and Restic.
 - Added scoped Proxmox provisioning, IPA access and DNS policy, pinned client CA enrollment, Authentik LDAPS handoff and full encrypted recovery workflows.
 - Recorded per-profile qualification and incomplete acceptance in the support matrix.
+
+- Organized provisioning, Ansible roles, schemas, integration handoffs and acceptance tests in the RC2 layout.
+- Added configurable Proxmox resources, exact managed host-group and DNS reconciliation, and a full backup snapshot receipt with restore identity checks.

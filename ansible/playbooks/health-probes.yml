@@ -3,6 +3,10 @@
   ansible.builtin.command: ipactl status
   changed_when: false
 
+- name: Verify time synchronization for Kerberos
+  ansible.builtin.command: chronyc waitsync 3 0.5
+  changed_when: false
+
 - name: Probe forward and reverse DNS and Kerberos discovery
   ansible.builtin.command:
     argv: "{{ ['dig', '@' ~ directory.server.address, '+short'] + item.query }}"
@@ -33,11 +37,7 @@
     directory_root.rc != 0 or ('namingContexts: dc=' ~ directory.domain.split('.') | join(',dc='))
     not in directory_root.stdout_lines
 
-- name: Verify the IPA API and CA HTTPS certificates
-  ansible.builtin.uri:
-    url: "https://{{ directory.server.fqdn }}{{ item }}"
-    ca_path: /etc/ipa/ca.crt
-    validate_certs: true
-    follow_redirects: none
-    status_code: [200, 401, 403, 405]
-  loop: [/ipa/session/json, /ca/ee/ca/getCertChain]
+- name: Verify private CA and API certificates
+  ansible.builtin.import_role:
+    name: ca
+    tasks_from: probe

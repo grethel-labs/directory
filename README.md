@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
-  <img src="assets/brand/logo-light.svg" alt="Proposed directory logo" width="180">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.svg">
+  <img src="assets/branding/logo-light.svg" alt="Proposed directory logo" width="180">
 </picture>
 
 # directory
@@ -28,7 +28,7 @@ The versioned YAML example contains private lab addresses and protected referenc
 
 ## Architecture and integration
 
-FreeIPA owns Linux identity and private DNS and PKI. Authentik owns web identity and VPN OIDC and reads IPA through the [verified LDAPS handoff](docs/ldaps.md). Directory and recovery access use an independent private management path and do not require authentik or either VPN.
+FreeIPA owns Linux identity and private DNS and PKI. Authentik owns web identity and VPN OIDC and reads IPA through the [verified LDAPS handoff](integration/identity/README.md). Directory and recovery access use an independent private management path and do not require authentik or either VPN.
 
 [Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Implementation plan](docs/implementation-plan.md) · [OpsTend integration](integration/opstend/README.md) · [Artifact provenance](NOTICE.md)
 

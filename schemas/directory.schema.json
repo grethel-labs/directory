@@ -193,6 +193,13 @@
             "type": "string",
             "pattern": "^/[A-Za-z0-9_./-]+$",
             "maxLength": 253
+          },
+          "desktop_pam_service": {
+            "enum": [
+              "lightdm",
+              "gdm-password",
+              "sddm"
+            ]
           }
         },
         "required": [
@@ -280,6 +287,35 @@
           "minItems": 0,
           "maxItems": 256,
           "uniqueItems": true
+        },
+        "services": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "host",
+              "enabled"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "HTTP",
+                  "nfs"
+                ]
+              },
+              "host": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}$",
+                "maxLength": 253
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       },
       "required": [

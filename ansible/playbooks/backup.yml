@@ -3,12 +3,18 @@
   hosts: ipa_server
   gather_facts: false
   become: true
-  vars_files: [versions.yml]
+  vars_files: [../../profiles/versions.yml]
   vars:
     backup_root: /var/lib/ipa/backup
   tasks:
+    - name: Require the source directory to be running
+      ansible.builtin.command: ipactl status
+      changed_when: false
+
     - name: Verify recovery references and transport tool
-      ansible.builtin.import_tasks: restic-runtime.yml
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: runtime
     - name: Check that the encrypted repository is reachable before downtime
       ansible.builtin.command:
         argv: "{{ restic_options + ['cat', 'config'] }}"
@@ -35,6 +41,14 @@
             dest: "{{ inventory_stage.path }}/rpm.tsv"
             mode: '0600'
 
+        - name: Record the identity required for a fenced restore
+          ansible.builtin.copy:
+            content: >-
+              {{ {'fqdn': directory.server.fqdn, 'address': directory.server.address,
+                  'realm': directory.realm, 'profile': directory.server.profile} | to_json }}
+            dest: "{{ inventory_stage.path }}/identity.json"
+            mode: '0600'
+
         - name: Capture full directory, CA, DNS and Kerberos state with role checks
           ansible.builtin.command:
             argv: [ipa-backup, --log-file, "{{ inventory_stage.path }}/ipa-backup.log"]
@@ -55,7 +69,7 @@
 
         - name: Encrypt and transfer the archive and inventory off-host
           ansible.builtin.command:
-            argv: "{{ restic_options + ['--json', 'backup', '--tag', 'directory-full', '--host', directory.server.fqdn, backup_path, inventory_stage.path ~ '/rpm.tsv'] }}"
+            argv: "{{ restic_options + ['--json', 'backup', '--tag', 'directory-full', '--host', directory.server.fqdn, backup_path, inventory_stage.path ~ '/rpm.tsv', inventory_stage.path ~ '/identity.json'] }}"
           register: restic_backup
           no_log: true
 
@@ -68,6 +82,32 @@
           ansible.builtin.command:
             argv: "{{ restic_options + ['ls', restic_summary.snapshot_id] }}"
           changed_when: false
+          no_log: true
+
+        - name: Obtain the complete ID for the verified snapshot
+          ansible.builtin.command:
+            argv: "{{ restic_options + ['snapshots', '--json', restic_summary.snapshot_id] }}"
+          register: persisted_snapshot
+          changed_when: false
+          no_log: true
+
+        - name: Require an exact full snapshot identifier
+          ansible.builtin.assert:
+            that:
+              - persisted_snapshot.stdout | from_json | length == 1
+              - (persisted_snapshot.stdout | from_json | first).id is match('^[a-f0-9]{64}$')
+              - (persisted_snapshot.stdout | from_json | first).hostname == directory.server.fqdn
+              - backup_path in (persisted_snapshot.stdout | from_json | first).paths
+          no_log: true
+
+        - name: Record the snapshot receipt on the invoking controller
+          ansible.builtin.copy:
+            content: "{{ (persisted_snapshot.stdout | from_json | first).id }}\n"
+            dest: "{{ directory_backup_receipt }}"
+            mode: '0600'
+          delegate_to: localhost
+          become: false
+          when: directory_backup_receipt is defined
           no_log: true
 
         - name: Remove local plaintext after the encrypted transfer is verified

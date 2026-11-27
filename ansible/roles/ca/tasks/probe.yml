@@ -1,0 +1,19 @@
+---
+- name: Verify the installed private CA matches the protected handoff
+  ansible.builtin.command:
+    argv: [openssl, x509, -in, /etc/ipa/ca.crt, -noout, -sha256, -fingerprint]
+  register: ca_fingerprint_probe
+  changed_when: false
+  failed_when: >-
+    ca_fingerprint_probe.rc != 0 or
+    (ca_fingerprint_probe.stdout.split('=') | last | replace(':', '') | lower) != directory.ca.sha256
+  when: directory.ca is defined
+
+- name: Verify the IPA API and CA HTTPS certificates
+  ansible.builtin.uri:
+    url: "https://{{ directory.server.fqdn }}{{ item }}"
+    ca_path: /etc/ipa/ca.crt
+    validate_certs: true
+    follow_redirects: none
+    status_code: [200, 401, 403, 405]
+  loop: [/ipa/session/json, /ca/ee/ca/getCertChain]

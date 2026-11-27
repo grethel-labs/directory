@@ -1,5 +1,7 @@
 # OpsTend integration
 
-Local RC2 contract proposal. Platform's current checkout contains an empty `services.lock.yaml` and has no `contracts/` directory. Directory must precede identity LDAPS synchronization and workstation enrollment. IPA needs private routing, time, upstream DNS and independent recovery access. Directory does not depend on authentik or a NetBird login.
+The local Platform RC2 proposal defines typed directory handoff fields for the Kerberos realm, private DNS, verified LDAPS and protected CA and enrollment references. Directory owns service observations. Platform owns the proposed contract, dependencies and approval binding. OpsTend owns its executor and compatibility guardrails.
 
-OpsTend documents typed registered actions, revision checks, target locks, peer credentials, audit and protected secret delivery in its guardrails. These are integration constraints. The directory CLI currently has no registered OpsTend action or approved manifest. The output and exit codes in [the local contract](../../docs/contract.md) are local until coordinated.
+The service CLI preserves the proposed exit codes for success, invalid input, not implemented and unsupported. Runtime failures use the directory-local code documented in the [service contract](../../docs/contract.md). Registering directory mutations with either orchestrator requires coordination on targets, revisions, receipts and checkpoint reconciliation.
+
+Directory precedes identity and workstation enrollment. Private routing, time, upstream DNS and independent recovery are its bootstrap dependencies. Neither authentik nor NetBird login is a bootstrap dependency.

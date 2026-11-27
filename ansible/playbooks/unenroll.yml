@@ -1,0 +1,48 @@
+---
+- name: Remove IPA client integration
+  hosts: ipa_client
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Verify client profile and identity
+      ansible.builtin.import_role:
+        name: client
+        tasks_from: preflight
+
+    - name: Uninstall distribution IPA integration
+      ansible.builtin.command:
+        argv: [ipa-client-install, --uninstall, --unattended]
+      when: client_ipa.stat.exists
+
+    - name: Remove the managed offline cache policy
+      ansible.builtin.file:
+        path: /etc/sssd/conf.d/90-directory-offline.conf
+        state: absent
+
+- name: Revoke IPA host credentials
+  hosts: ipa_server
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Disable host principals and service keys centrally
+      freeipa.ansible_freeipa.ipahost:
+        ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+        name: "{{ client.fqdn }}"
+        state: disabled
+      no_log: true
+
+    - name: Remove the exact managed address and reverse records
+      freeipa.ansible_freeipa.ipadnsrecord:
+        ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+        zone_name: "{{ item.zone }}"
+        name: "{{ item.name }}"
+        record_type: "{{ item.type }}"
+        record_value: "{{ item.value }}"
+        state: absent
+      vars:
+        octets: "{{ (directory.server.subnet.split('/')[1] | int) // 8 }}"
+        relative_ptr: "{{ client.address.split('.')[octets:] | reverse | join('.') }}"
+      loop:
+        - {zone: "{{ directory.domain }}", name: "{{ client.fqdn.split('.')[0] }}", type: A, value: "{{ client.address }}"}
+        - {zone: "{{ directory.server.reverse_zone }}", name: "{{ relative_ptr }}", type: PTR, value: "{{ client.fqdn }}."}
+      no_log: true

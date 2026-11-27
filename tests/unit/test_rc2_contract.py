@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @unittest.skipUnless(importlib.util.find_spec('jsonschema') and importlib.util.find_spec('yaml'),
@@ -15,7 +15,7 @@ class DirectoryContractTest(unittest.TestCase):
     def setUp(self):
         self.example = (ROOT / 'examples/config.yaml').read_text()
 
-    def exercise(self, operation, config=None, target=None):
+    def exercise(self, operation, config=None, target=None, confirm_restore=None):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'directory.yaml'
             path.write_text(self.example if config is None else config)
@@ -23,6 +23,8 @@ class DirectoryContractTest(unittest.TestCase):
                        '--config', str(path), '--format', 'json']
             if target:
                 command += ['--target', target]
+            if confirm_restore:
+                command += ['--confirm-restore', confirm_restore]
             result = subprocess.run(command, capture_output=True, text=True, check=False)
             self.assertEqual(result.stderr, '')
             return result.returncode, json.loads(result.stdout)
@@ -42,6 +44,7 @@ class DirectoryContractTest(unittest.TestCase):
             self.example + 'credential_value: synthetic-value\n',
             self.example + 'realm: IPA.LAB.TEST\n',
             self.example.replace('realm: IPA.LAB.TEST', 'realm: OTHER.LAB.TEST'),
+            self.example.replace('ipa.lab.test', 'ipa.example.net').replace('IPA.LAB.TEST', 'IPA.EXAMPLE.NET'),
             self.example.replace('10.20.30.10', '8.8.8.8'),
             self.example.replace('30.20.10.in-addr.arpa.', '3.20.10.in-addr.arpa.'),
             self.example.replace('10.20.30.21', '10.20.30.10'),
@@ -63,3 +66,16 @@ class DirectoryContractTest(unittest.TestCase):
         self.assertEqual(self.exercise('destroy')[0], 4)
         self.assertEqual(self.exercise('restore')[0], 4)
         self.assertEqual(self.exercise('enroll', target=target)[0], 2)
+
+
+    def test_restore_requires_exact_disposable_target_confirmation(self):
+        drill = self.example.replace('environment: example', 'environment: drill')
+        drill += (
+            'backup:\n'
+            '  repository: sftp:backup:/snapshot\n'
+            '  password_file: /run/credentials/directory/backup-password\n'
+            '  snapshot: ' + 'a' * 64 + '\n'
+        )
+        for confirmation in (None, 'other.ipa.lab.test'):
+            code, result = self.exercise('restore', drill, confirm_restore=confirmation)
+            self.assertEqual((code, result['result']), (2, 'invalid_config'))
