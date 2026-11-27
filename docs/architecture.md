@@ -1,5 +1,7 @@
 # Architecture
 
-![Target architecture](architecture.svg)
+![Private directory topology](architecture.svg)
 
-The [editable PlantUML source](architecture.puml) is rendered with excaliplant. This is a target design, not an inventory of deployed services. The connector initiates the static infrastructure tunnel independently of login and proxies only declared local web services; it is not a general LAN router. NetBird is a separate user VPN; VPN rules explicitly permit streaming. Workstation LAN modes are enforced by host/router rules and do not export a LAN route to VPN clients.
+The [PlantUML source](architecture.puml) describes the target topology. The connector initiates static WireGuard independently of SSO and proxies declared authentik web routes. Only workstation streaming is exposed to explicitly authorized NetBird peers. Both VPNs exclude home LAN routes.
+
+FreeIPA is a dedicated private Proxmox guest for Linux identity, Kerberos, DNS and Dogtag CA. Internal DNS and the IPA CA are separate from public DNS and ACME DNS-01. Authentik reaches IPA only over verified LDAPS. Recovery uses independent console, SSH and encrypted off-host storage. See the [port and source matrix](operations/README.md#private-flows).

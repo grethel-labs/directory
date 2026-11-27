@@ -1,0 +1,114 @@
+---
+- name: Exercise the disposable server authorization boundary
+  hosts: ipa_server
+  gather_facts: false
+  become: true
+  vars:
+    bind_dn: "uid=authentik-sync,cn=sysaccounts,cn=etc,{{ base_dn }}"
+    base_dn: "{{ 'dc=' ~ directory.domain.split('.') | join(',dc=') }}"
+  environment:
+    LDAPTLS_CACERT: /etc/ipa/ca.crt
+    LDAPTLS_REQCERT: demand
+    LDAPTLS_REQSAN: demand
+  tasks:
+    - name: Require explicit synthetic fixture identifiers
+      ansible.builtin.assert:
+        that:
+          - directory.environment == 'drill'
+          - directory.secrets.ldaps_bind is defined
+          - acceptance_allowed in directory.policy.login_members
+          - acceptance_allowed in directory.policy.web_members
+          - acceptance_denied not in directory.policy.login_members
+          - acceptance_denied not in directory.policy.web_members
+          - acceptance_client in directory.clients | map(attribute='fqdn')
+
+    - name: Test positive and negative access with temporary credentials
+      no_log: true
+      block:
+        - name: Allocate temporary runtime storage
+          ansible.builtin.tempfile:
+            path: /run
+            state: directory
+            prefix: directory-acceptance-
+          register: temporary
+
+        - name: Obtain an administrator ticket for read-only policy tests
+          ansible.builtin.command:
+            argv: [kinit, "admin@{{ directory.realm }}"]
+            stdin: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+          environment:
+            KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+          changed_when: false
+
+        - name: Check allowed and denied HBAC decisions
+          ansible.builtin.command:
+            argv: [ipa, hbactest, "--user={{ item.name }}", "--host={{ acceptance_client }}", --service=sshd]
+          environment:
+            KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+          register: hbac_decision
+          changed_when: false
+          failed_when: >-
+            hbac_decision.rc not in [0, 1] or ('Access granted: ' ~ item.result) not in hbac_decision.stdout
+          loop:
+            - {name: "{{ acceptance_allowed }}", result: "True"}
+            - {name: "{{ acceptance_denied }}", result: "False"}
+
+        - name: Stage the synchronization password in private runtime storage
+          ansible.builtin.copy:
+            content: "{{ lookup('ansible.builtin.file', directory.secrets.ldaps_bind) }}"
+            dest: "{{ temporary.path }}/bind"
+            mode: '0600'
+
+        - name: Confirm the bind can read the entitled user over verified TLS
+          ansible.builtin.command:
+            argv:
+              - ldapsearch
+              - -LLL
+              - -x
+              - -H
+              - "ldaps://{{ directory.server.fqdn }}"
+              - -D
+              - "{{ bind_dn }}"
+              - -y
+              - "{{ temporary.path }}/bind"
+              - -b
+              - "cn=users,cn=accounts,{{ base_dn }}"
+              - "(&(uid={{ acceptance_allowed }})(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ base_dn }}))"
+              - uid
+          register: bind_read
+          changed_when: false
+          failed_when: >-
+            bind_read.rc != 0 or ('uid: ' ~ acceptance_allowed) not in bind_read.stdout_lines
+
+        - name: Confirm an unexpected certificate name is rejected
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, ldaps://127.0.0.1, -b, "", -s, base, "(objectClass=*)", namingContexts]
+          register: wrong_name
+          changed_when: false
+          failed_when: wrong_name.rc == 0
+
+        - name: Require an insufficient-access error on a synthetic account write
+          ansible.builtin.command:
+            argv:
+              - ldapmodify
+              - -x
+              - -H
+              - "ldaps://{{ directory.server.fqdn }}"
+              - -D
+              - "{{ bind_dn }}"
+              - -y
+              - "{{ temporary.path }}/bind"
+            stdin: |
+              dn: uid={{ acceptance_denied }},cn=users,cn=accounts,{{ base_dn }}
+              changetype: modify
+              replace: description
+              description: disposable authorization probe
+          register: bind_write
+          changed_when: false
+          failed_when: bind_write.rc != 50
+      always:
+        - name: Remove temporary authentication material
+          ansible.builtin.file:
+            path: "{{ temporary.path }}"
+            state: absent
+          when: temporary.path is defined

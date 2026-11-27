@@ -1,0 +1,35 @@
+---
+- name: Check protected recovery references on this guest
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    get_checksum: false
+  loop:
+    - "{{ directory.backup.password_file }}"
+    - /run/credentials/directory/restic_ssh_key
+    - /etc/directory/restic_known_hosts
+    - /etc/directory/restic_ssh_config
+  register: recovery_refs
+  failed_when: >-
+    not recovery_refs.stat.isreg | default(false)
+    or recovery_refs.stat.uid != 0 or recovery_refs.stat.mode not in ['0400', '0600']
+    or recovery_refs.stat.size == 0
+  no_log: true
+
+- name: Require the pinned Restic executable
+  ansible.builtin.command:
+    argv: [/usr/local/bin/restic, version]
+  register: restic_version
+  changed_when: false
+  failed_when: restic_version.rc != 0 or not restic_version.stdout.startswith('restic ' ~ directory_restic_version ~ ' ')
+
+- name: Construct the host-key-pinned encrypted transport
+  ansible.builtin.set_fact:
+    restic_options:
+      - /usr/local/bin/restic
+      - --repo
+      - "{{ directory.backup.repository }}"
+      - --password-file
+      - "{{ directory.backup.password_file }}"
+      - -o
+      - "sftp.command=ssh -F /etc/directory/restic_ssh_config -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/directory/restic_known_hosts -o GlobalKnownHostsFile=/dev/null -o IdentitiesOnly=yes -i /run/credentials/directory/restic_ssh_key {{ directory.backup.repository.split(':')[1] }} -s sftp"

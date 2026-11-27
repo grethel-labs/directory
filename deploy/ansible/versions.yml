@@ -1,0 +1,5 @@
+---
+directory_ipa_rpm: 4.13.4-1.el9_9.1
+directory_healthcheck_rpm: 0.19-1.el9
+ubuntu_ipa_client_version: 4.11.1-2
+directory_restic_version: 0.20.0

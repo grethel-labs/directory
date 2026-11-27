@@ -1,0 +1,82 @@
+---
+- name: Back up the complete IPA server to independent encrypted storage
+  hosts: ipa_server
+  gather_facts: false
+  become: true
+  vars_files: [versions.yml]
+  vars:
+    backup_root: /var/lib/ipa/backup
+  tasks:
+    - name: Verify recovery references and transport tool
+      ansible.builtin.import_tasks: restic-runtime.yml
+    - name: Check that the encrypted repository is reachable before downtime
+      ansible.builtin.command:
+        argv: "{{ restic_options + ['cat', 'config'] }}"
+      changed_when: false
+      no_log: true
+    - name: Capture and transfer a full-server archive
+      block:
+        - name: Allocate private backup metadata staging
+          ansible.builtin.tempfile:
+            path: "{{ backup_root }}"
+            state: directory
+            prefix: inventory-
+          register: inventory_stage
+
+        - name: Collect signed package versions and licenses
+          ansible.builtin.command:
+            argv: [rpm, -qa, --queryformat, '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\t%{LICENSE}\n']
+          register: package_manifest
+          changed_when: false
+
+        - name: Record package manifest for future recovery
+          ansible.builtin.copy:
+            content: "{{ package_manifest.stdout_lines | sort | join('\n') }}\n"
+            dest: "{{ inventory_stage.path }}/rpm.tsv"
+            mode: '0600'
+
+        - name: Capture full directory, CA, DNS and Kerberos state with role checks
+          ansible.builtin.command:
+            argv: [ipa-backup, --log-file, "{{ inventory_stage.path }}/ipa-backup.log"]
+          register: ipa_backup
+          no_log: true
+
+        - name: Identify the exact newly created full backup
+          ansible.builtin.set_fact:
+            backup_path: "{{ (ipa_backup.stdout ~ '\n' ~ ipa_backup.stderr) | regex_search('/var/lib/ipa/backup/ipa-full-[0-9-]+') }}"
+
+        - name: Ensure that the full archive and header were created
+          ansible.builtin.stat:
+            path: "{{ backup_path }}/{{ item }}"
+            follow: false
+          register: backup_member
+          failed_when: not backup_member.stat.isreg | default(false)
+          loop: [header, ipa-full.tar]
+
+        - name: Encrypt and transfer the archive and inventory off-host
+          ansible.builtin.command:
+            argv: "{{ restic_options + ['--json', 'backup', '--tag', 'directory-full', '--host', directory.server.fqdn, backup_path, inventory_stage.path ~ '/rpm.tsv'] }}"
+          register: restic_backup
+          no_log: true
+
+        - name: Get the emitted snapshot identifier
+          ansible.builtin.set_fact:
+            restic_summary: "{{ restic_backup.stdout_lines | last | from_json }}"
+          no_log: true
+
+        - name: Verify the precise uploaded snapshot can be opened
+          ansible.builtin.command:
+            argv: "{{ restic_options + ['ls', restic_summary.snapshot_id] }}"
+          changed_when: false
+          no_log: true
+
+        - name: Remove local plaintext after the encrypted transfer is verified
+          ansible.builtin.file:
+            path: "{{ backup_path }}"
+            state: absent
+      always:
+        - name: Remove local backup metadata and log staging
+          ansible.builtin.file:
+            path: "{{ inventory_stage.path }}"
+            state: absent
+          when: inventory_stage.path is defined

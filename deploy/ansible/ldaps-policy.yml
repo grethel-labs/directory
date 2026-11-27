@@ -1,0 +1,43 @@
+---
+- name: Provision a non-privileged system account
+  freeipa.ansible_freeipa.ipasysaccount:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: authentik-sync
+    description: Authentik LDAP search and sync
+    privileged: false
+    update_password: on_create
+    password: "{{ lookup('ansible.builtin.file', directory.secrets.ldaps_bind) }}"
+
+- name: Scope the requested synchronization permissions
+  freeipa.ansible_freeipa.ipapermission:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item.name }}"
+    subtree: "ldap:///{{ item.base }},{{ ipabasedn }}"
+    filter: "{{ [item.filter] }}"
+    attrs: "{{ item.attrs }}"
+    right: [read, search, compare]
+    bindtype: permission
+  loop:
+    - name: Directory Sync Read Entitled Users
+      base: cn=users,cn=accounts
+      filter: "(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ ipabasedn }})"
+      attrs: [uid, ipaUniqueID, cn, sn, givenName, mail, memberOf, objectClass, nsAccountLock]
+    - name: Directory Sync Read Entitlement Group
+      base: cn=groups,cn=accounts
+      filter: "(cn=directory-web)"
+      attrs: [cn, ipaUniqueID, member, objectClass, description]
+
+- name: Group the permissions into a read-only privilege
+  freeipa.ansible_freeipa.ipaprivilege:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: Directory Sync Read
+    permission:
+      - Directory Sync Read Entitled Users
+      - Directory Sync Read Entitlement Group
+
+- name: Bind the read-only privilege to the dedicated sysaccount
+  freeipa.ansible_freeipa.iparole:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: Directory Authentik Sync
+    privilege: [Directory Sync Read]
+    sysaccount: [authentik-sync]

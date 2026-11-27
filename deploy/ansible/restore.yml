@@ -1,0 +1,82 @@
+---
+- name: Restore a full snapshot to an empty isolated drill guest
+  hosts: ipa_server
+  gather_facts: true
+  become: true
+  vars_files: [versions.yml]
+  tasks:
+    - name: Require the drill profile and an empty guest
+      ansible.builtin.stat:
+        path: /etc/ipa/default.conf
+      register: existing_ipa
+      failed_when: existing_ipa.stat.exists or directory.environment != 'drill'
+
+    - name: Install the same IPA build and verify guest identity
+      ansible.builtin.import_tasks: server-preflight.yml
+
+    - name: Verify recovery references and transport tool
+      ansible.builtin.import_tasks: restic-runtime.yml
+
+    - name: Verify and restore the selected encrypted snapshot
+      block:
+        - name: Allocate private staging for the restored plaintext
+          ansible.builtin.tempfile:
+            path: /var/lib/ipa/backup
+            state: directory
+            prefix: restore-
+          register: restore_stage
+
+        - name: Download and verify the exact snapshot
+          ansible.builtin.command:
+            argv: "{{ restic_options + ['restore', directory.backup.snapshot, '--verify', '--target', restore_stage.path] }}"
+          no_log: true
+
+        - name: Identify the restored inventory and full backup header
+          ansible.builtin.find:
+            paths: "{{ restore_stage.path }}/var/lib/ipa/backup"
+            recurse: true
+            file_type: file
+            patterns: [rpm.tsv, header]
+          register: restored_files
+
+        - name: Require exactly one inventory and one header
+          ansible.builtin.assert:
+            that:
+              - restored_files.matched == 2
+              - restored_files.files | selectattr('path', 'search', '/inventory-[^/]+/rpm[.]tsv$') | list | length == 1
+              - restored_files.files | selectattr('path', 'search', '/ipa-full-[0-9-]+/header$') | list | length == 1
+
+        - name: Check the original IPA, directory, CA and DNS builds
+          ansible.builtin.slurp:
+            src: "{{ restored_files.files | map(attribute='path') | select('search', '/rpm[.]tsv$') | first }}"
+          register: original_packages
+
+        - name: Record current IPA, directory, CA and DNS builds
+          ansible.builtin.command:
+            argv: [rpm, -qa, --queryformat, '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\t%{LICENSE}\n']
+          register: current_packages
+          changed_when: false
+
+        - name: Require an exact match for recovery-critical RPMs
+          ansible.builtin.assert:
+            that:
+              - original_packages.content | b64decode | split('\n') | select('match', critical_rpms) | sort == current_packages.stdout_lines | select('match', critical_rpms) | sort
+          vars:
+            critical_rpms: '^(ipa-(server|client|common)|python3-ipa|389-ds|idm-pki|krb5|bind|sssd)'
+
+        - name: Restore the selected full IPA archive into the empty guest
+          ansible.builtin.command:
+            argv:
+              - ipa-restore
+              - --unattended
+              - "{{ (restored_files.files | map(attribute='path') | select('search', '/header$') | first) | dirname }}"
+          no_log: true
+
+        - name: Verify the restored services
+          ansible.builtin.import_tasks: health-probes.yml
+      always:
+        - name: Remove the restored plaintext staging
+          ansible.builtin.file:
+            path: "{{ restore_stage.path }}"
+            state: absent
+          when: restore_stage.path is defined

@@ -3,3 +3,13 @@ __pycache__/
 .venv/
 .env
 *.local.json
+
+# Local tooling, inventory and infrastructure state
+.venv/
+.ansible/
+.terraform/
+*.tfstate*
+*.tfplan
+*.auto.tfvars
+*.auto.tfvars.json
+local/

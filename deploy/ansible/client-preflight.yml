@@ -1,0 +1,31 @@
+---
+- name: Require the selected native client profile
+  ansible.builtin.assert:
+    that:
+      - '[ansible_facts.distribution, ansible_facts.distribution_version] == profiles[client.profile]'
+      - ansible_facts.fqdn == client.fqdn
+      - client.address in ansible_facts.all_ipv4_addresses
+  vars:
+    profiles:
+      rocky-9.9: [Rocky, '9.9']
+      ubuntu-24.04: [Ubuntu, '24.04']
+      fedora-44: [Fedora, '44']
+
+- name: Inspect native enrollment state
+  ansible.builtin.stat:
+    path: /etc/ipa/default.conf
+  register: client_ipa
+
+- name: Confirm any existing IPA configuration targets this server and realm
+  when: client_ipa.stat.exists
+  block:
+    - name: Load the local IPA configuration
+      ansible.builtin.slurp:
+        src: /etc/ipa/default.conf
+      register: prior_ipa
+
+    - name: Require matching realm and server
+      ansible.builtin.assert:
+        that:
+          - prior_ipa.content | b64decode is search('(?m)^realm\s*=\s*' ~ (directory.realm | regex_escape) ~ '\s*$')
+          - prior_ipa.content | b64decode is search('(?m)^server\s*=\s*' ~ (directory.server.fqdn | regex_escape) ~ '\s*$')

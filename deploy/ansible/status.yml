@@ -1,0 +1,9 @@
+---
+- name: Observe integrated services
+  hosts: ipa_server
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require all configured IPA services to run
+      ansible.builtin.command: ipactl status
+      changed_when: false

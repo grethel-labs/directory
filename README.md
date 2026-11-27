@@ -5,46 +5,35 @@
 
 # directory
 
-Deploys FreeIPA for central Linux identities, internal DNS, and private certificates. Provides reproducible provisioning, access policies, backups, and client enrollment.
+Deploys a dedicated FreeIPA server for Linux identities, Kerberos, internal DNS and a private CA. The toolkit includes private Proxmox provisioning, Linux enrollment, account policy and off-host disaster recovery.
 
-[Architecture](docs/architecture.md) · [Quickstart](#quickstart) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+**Status:** local RC2 candidate. Runtime acceptance is recorded per profile in the [support matrix](docs/support-matrix.md).
 
-**Status: initial scaffold.** No deployment or operational service is implemented or tested.
-
-## Purpose and boundaries
-
-FreeIPA provides local identities, DNS and private certificates. This repository will provision and maintain it locally; it does not implement the shared login service.
-
-See the [target architecture](docs/architecture.md). Planned upstream projects: FreeIPA. Upstream selections and versions are not bundled or pinned here.
-
-## Capabilities and targets
-
-Implemented: local example validation and scaffold checks only. Planned: FreeIPA server provisioning, access policies, backup and client enrollment. No deployment target is currently supported or tested. Planned targets: local Linux FreeIPA server and Linux clients.
+[Deployment](deploy/README.md) · [Operations](docs/operations/README.md) · [Service contract](docs/contract.md) · [Security](SECURITY.md)
 
 ## Quickstart
 
-Requires Python 3.10 or later and a local checkout; no server, credentials, dependencies or network access are needed. From the repository root:
+Use Python 3.12 or newer.
 
 ```sh
-./bin/service validate --config examples/config.json --format json
-./bin/service status --config examples/config.json --format json
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --require-hashes -r requirements.txt
+bin/service validate --config examples/config.yaml --format json
+bin/service plan --config examples/config.yaml --format json
 python3 -m unittest discover -s tests
 ```
 
-The example configuration is [examples/config.json](examples/config.json); it contains no secrets. Validation checks the narrow example shape only and does not establish deployment readiness.
+The versioned YAML example contains private lab addresses and protected references. Validation and planning run locally. [Install the pinned collection and provision a guest](deploy/README.md) before applying.
 
-## Security model
+## Architecture and integration
 
-Secret values must be resolved from protected references at runtime, never stored in Git, logs, cloud-init, images or IaC state. Publishing services requires explicit approval. No firewall or network policy is configured by this scaffold. See [security reporting](SECURITY.md).
+FreeIPA owns Linux identity and private DNS and PKI. Authentik owns web identity and VPN OIDC and reads IPA through the [verified LDAPS handoff](docs/ldaps.md). Directory and recovery access use an independent private management path and do not require authentik or either VPN.
 
-## Documentation and related projects
-
-[Architecture source and export](docs/architecture.md) · [Branding](docs/branding.md) · [Operations](docs/operations/README.md) · [Service contract](docs/contract.md) · [OpsTend integration](integration/opstend/README.md)
-
-Related: [identity](https://github.com/grethel-labs/identity) · [workstation](https://github.com/grethel-labs/workstation) · [OpsTend](https://github.com/grethel-labs/opstend). Their future integration is not implemented here.
+[Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Implementation plan](docs/implementation-plan.md) · [OpsTend integration](integration/opstend/README.md) · [Artifact provenance](NOTICE.md)
 
 ## Development and license
 
-Follow [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Own project code is [Apache-2.0](LICENSE), a [new project decision](docs/adr/0001-license.md); upstream licenses and brand rights remain separate.
+Follow [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Project code is [Apache-2.0](LICENSE). Upstream packages and the [brand kit](docs/branding.md) retain their own terms.
 
-> **AI assistance notice:** this initial scaffold was created with substantial AI assistance. Review it before relying on it; it is not production-ready.
+> This project was created with substantial AI assistance. Review the implementation and qualification evidence before relying on it.

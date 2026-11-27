@@ -1,0 +1,27 @@
+---
+- name: Authenticate host principal and release temporary credentials
+  block:
+    - name: Allocate a private Kerberos cache directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: directory-krb5-
+        path: /run
+      register: kcache
+    - name: Obtain a Kerberos TGT with the server keytab
+      ansible.builtin.command:
+        argv: [kinit, -k, -t, /etc/krb5.keytab, "host/{{ probe_host }}@{{ directory.realm }}"]
+      environment:
+        KRB5CCNAME: "FILE:{{ kcache.path }}/cache"
+      changed_when: false
+    - name: Obtain an LDAP service ticket
+      ansible.builtin.command:
+        argv: [kvno, "ldap/{{ directory.server.fqdn }}@{{ directory.realm }}"]
+      environment:
+        KRB5CCNAME: "FILE:{{ kcache.path }}/cache"
+      changed_when: false
+  always:
+    - name: Delete temporary tickets
+      ansible.builtin.file:
+        path: "{{ kcache.path }}"
+        state: absent
+      when: kcache.path is defined

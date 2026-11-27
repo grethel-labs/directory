@@ -1,13 +1,34 @@
-name: Scaffold checks
+name: Directory checks
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  validate:
-    runs-on: ubuntu-latest
+  check:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
+      - run: python3 -m pip install --require-hashes -r requirements.txt
       - run: python3 -m unittest discover -s tests
+      - name: Verify the collection and check playbook syntax
+        env:
+          ANSIBLE_CONFIG: deploy/ansible/ansible.cfg
+          ANSIBLE_COLLECTIONS_PATH: .ansible/collections
+        run: |
+          mkdir -p local
+          bin/fetch-artifact freeipa-collection local/freeipa.tar.gz
+          ansible-galaxy collection install --no-deps -p .ansible/collections local/freeipa.tar.gz
+          printf '[ipa_server]\nipa.test.test\n[ipa_client]\nclient.test.test\n' > local/syntax.ini
+          for play in apply status health backup restore enroll unenroll; do
+            ansible-playbook --syntax-check -i local/syntax.ini "deploy/ansible/$play.yml"
+          done
+          ansible-playbook --syntax-check -i local/syntax.ini integration/acceptance/server.yml
+      - name: Verify OpenTofu and validate the Proxmox configuration
+        run: |
+          bin/fetch-artifact tofu-linux-amd64 local/tofu.zip
+          unzip -q local/tofu.zip tofu -d local
+          local/tofu -chdir=deploy/tofu fmt -check
+          local/tofu -chdir=deploy/tofu init -backend=false -lockfile=readonly
+          local/tofu -chdir=deploy/tofu validate

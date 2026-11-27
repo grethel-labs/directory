@@ -1,0 +1,8 @@
+---
+- name: Verify directory runtime
+  hosts: ipa_server
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Probe the IPA services
+      ansible.builtin.import_tasks: health-probes.yml

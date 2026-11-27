@@ -1,0 +1,65 @@
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(importlib.util.find_spec('jsonschema') and importlib.util.find_spec('yaml'),
+                     'requires the pinned controller environment')
+class DirectoryContractTest(unittest.TestCase):
+    def setUp(self):
+        self.example = (ROOT / 'examples/config.yaml').read_text()
+
+    def exercise(self, operation, config=None, target=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'directory.yaml'
+            path.write_text(self.example if config is None else config)
+            command = [sys.executable, str(ROOT / 'bin/service'), operation,
+                       '--config', str(path), '--format', 'json']
+            if target:
+                command += ['--target', target]
+            result = subprocess.run(command, capture_output=True, text=True, check=False)
+            self.assertEqual(result.stderr, '')
+            return result.returncode, json.loads(result.stdout)
+
+    def test_validate_and_plan_are_local_and_redacted(self):
+        self.assertEqual(self.exercise('validate')[0], 0)
+        first = self.exercise('plan')
+        self.assertEqual(first, self.exercise('plan'))
+        self.assertEqual(first[0], 0)
+        self.assertEqual(first[1]['result'], 'planned')
+        serialized = json.dumps(first[1])
+        for internal in ('/run/credentials', 'workstation01', '10.20.30.10'):
+            self.assertNotIn(internal, serialized)
+
+    def test_schema_and_topology_reject_invalid_input(self):
+        for config in (
+            self.example + 'credential_value: synthetic-value\n',
+            self.example + 'realm: IPA.LAB.TEST\n',
+            self.example.replace('realm: IPA.LAB.TEST', 'realm: OTHER.LAB.TEST'),
+            self.example.replace('10.20.30.10', '8.8.8.8'),
+            self.example.replace('30.20.10.in-addr.arpa.', '3.20.10.in-addr.arpa.'),
+            self.example.replace('10.20.30.21', '10.20.30.10'),
+            self.example.replace('login_members: [example-user]', 'login_members: [undeclared]'),
+            self.example.replace('forwarders: [10.20.30.1]', 'forwarders: &default [10.20.30.1]'),
+            self.example.replace('enabled: true', 'enabled: false'),
+        ):
+            with self.subTest(config=config):
+                code, result = self.exercise('validate', config)
+                self.assertEqual((code, result['result']), (2, 'invalid_config'))
+                self.assertNotIn('synthetic-value', json.dumps(result))
+
+    def test_operation_and_profile_status_are_distinct(self):
+        target = 'workstation01.ipa.lab.test'
+        code, result = self.exercise('enroll', self.example.replace('fedora-44', 'arch'), target)
+        self.assertEqual((code, result['result']), (4, 'unsupported'))
+        code, result = self.exercise('upgrade')
+        self.assertEqual((code, result['result']), (3, 'not_implemented'))
+        self.assertEqual(self.exercise('destroy')[0], 4)
+        self.assertEqual(self.exercise('restore')[0], 4)
+        self.assertEqual(self.exercise('enroll', target=target)[0], 2)

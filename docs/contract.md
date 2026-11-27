@@ -1,3 +1,19 @@
-# Proposed service contract
+# Directory CLI contract
 
-`./bin/service OPERATION --config PATH --format human|json` accepts an example JSON file. `validate` validates only the scaffold example; `status` reports the scaffold without observing a deployment. Other listed operations return `not_implemented` and exit 3. Invalid configuration exits 2; success exits 0. `unsupported` is reserved for a capability unavailable in a selected profile and will exit 4 when implemented. These codes are the proposed common contract; no OpsTend API compatibility is claimed. No operation logs configuration content.
+Run `bin/service OPERATION --config PATH --format json` from a controller with the pinned Python environment. The input is [versioned YAML](../examples/config.yaml) validated against the [strict JSON Schema](../config/schema.json) and network and identity invariants. The strict legacy JSON scaffold example retains its original outputs.
+
+| Operation | Versioned configuration behavior |
+| --- | --- |
+| validate | Check schema, addressing, unique host identities and access memberships locally. |
+| plan | Emit a redacted, deterministic apply summary without resolving secrets or contacting hosts. |
+| apply | Reconcile the dedicated IPA guest, DNS and declared account, HBAC, sudo and optional LDAPS policy. |
+| status, health | Observe service state and, for health, exercise DNS, Kerberos, LDAPS and HTTPS. |
+| enroll, unenroll | Select one declared client with `--target FQDN`. |
+| backup | Produce a full IPA backup and verify its encrypted off-host snapshot. |
+| restore | Restore a selected full snapshot into an empty guest in the drill environment. |
+| upgrade | Returns `not_implemented` while the package upgrade path is being qualified. |
+| destroy | Returns `unsupported`. Retire clients with `unenroll`. VM deletion requires separate custody and the OpenTofu resource protects against deletion. |
+
+JSON results contain the service, operation and result. Apply and other runtime operations expose a generic failure status and suppress raw runner output. Exit codes are `0` for success, `2` for invalid configuration, `3` for `not_implemented`, `4` for `unsupported`, and `5` for execution or dependency failure. The CLI uses a local workspace lock. Run from a single designated controller.
+
+Platform owns the proposed shared contract and OpsTend owns its registered action interface. See the [integration notes](../integration/opstend/README.md) for the current boundary.

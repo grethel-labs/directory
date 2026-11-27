@@ -1,0 +1,166 @@
+---
+- name: Enroll one Linux host
+  hosts: ipa_client
+  become: true
+  gather_facts: true
+  vars_files: [versions.yml]
+  tasks:
+    - name: Verify client profile and identity
+      ansible.builtin.import_tasks: client-preflight.yml
+
+    - name: Check that IPA DNS is already delegated to this client
+      ansible.builtin.command:
+        argv: [getent, ahostsv4, "{{ directory.server.fqdn }}"]
+      register: client_dns
+      changed_when: false
+      failed_when: client_dns.rc != 0 or client_dns.stdout_lines | map('split') | map('first') | unique | list != [directory.server.address]
+
+    - name: Install Rocky enrollment packages
+      ansible.builtin.dnf:
+        name: [ipa-client-4.13.4-1.el9_9.1, oddjob-mkhomedir, sssd-tools, bind-utils]
+        state: present
+        disable_gpg_check: false
+      when: client.profile == 'rocky-9.9'
+
+    - name: Install Fedora enrollment packages
+      ansible.builtin.dnf:
+        name: [freeipa-client-4.13.4-3.fc44, oddjob-mkhomedir, sssd-tools, bind-utils]
+        state: present
+        disable_gpg_check: false
+      when: client.profile == 'fedora-44'
+
+    - name: Install Ubuntu enrollment packages
+      ansible.builtin.apt:
+        name: ["freeipa-client={{ ubuntu_ipa_client_version }}", sssd-tools, dnsutils]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        allow_unauthenticated: false
+      when: client.profile == 'ubuntu-24.04'
+
+    - name: Verify IPA Kerberos discovery through the configured resolver
+      ansible.builtin.command:
+        argv: [dig, +short, "_kerberos._udp.{{ directory.domain }}", SRV]
+      register: client_srv
+      changed_when: false
+      failed_when: >-
+        client_srv.rc != 0 or
+        client_srv.stdout_lines | select('match', '^[0-9]+ [0-9]+ 88 ' ~ (directory.server.fqdn | regex_escape) ~ '[.]$') | list | length == 0
+
+    - name: Stage and consume a single-host enrollment key
+      when: not client_ipa.stat.exists
+      no_log: true
+      block:
+        - name: Inspect the protected enrollment reference on the controller
+          ansible.builtin.stat:
+            path: "{{ client.enrollment_keytab }}"
+            follow: false
+            get_checksum: false
+          delegate_to: localhost
+          become: false
+          register: enrollment_key
+
+        - name: Check that the keytab is a private regular file
+          ansible.builtin.assert:
+            that:
+              - enrollment_key.stat.isreg | default(false)
+              - enrollment_key.stat.mode in ['0400', '0600']
+              - enrollment_key.stat.readable
+              - enrollment_key.stat.size > 0
+
+        - name: Allocate private staging in runtime storage
+          ansible.builtin.tempfile:
+            path: /run
+            state: directory
+            prefix: directory-join-
+          register: join_stage
+
+        - name: Copy the pinned CA and single-host keytab
+          ansible.builtin.copy:
+            src: "{{ item.src }}"
+            dest: "{{ join_stage.path }}/{{ item.name }}"
+            owner: root
+            group: root
+            mode: '0600'
+          loop:
+            - {src: "{{ directory.ca.certificate }}", name: ipa-ca.pem}
+            - {src: "{{ client.enrollment_keytab }}", name: join.keytab}
+
+        - name: Verify the remote trust anchor after transfer
+          ansible.builtin.command:
+            argv: [openssl, x509, -in, "{{ join_stage.path }}/ipa-ca.pem", -noout, -fingerprint, -sha256]
+          register: ipa_root_fingerprint
+          changed_when: false
+          failed_when: ipa_root_fingerprint.rc != 0 or ipa_root_fingerprint.stdout.split('=')[-1] | replace(':', '') | lower != directory.ca.sha256
+
+        - name: Join using the verified CA and existing host principal only
+          ansible.builtin.command:
+            argv:
+              - ipa-client-install
+              - --unattended
+              - --domain
+              - "{{ directory.domain }}"
+              - --realm
+              - "{{ directory.realm }}"
+              - --server
+              - "{{ directory.server.fqdn }}"
+              - --hostname
+              - "{{ client.fqdn }}"
+              - --ca-cert-file
+              - "{{ join_stage.path }}/ipa-ca.pem"
+              - --keytab
+              - "{{ join_stage.path }}/join.keytab"
+              - --mkhomedir
+              - --no-ntp
+              - --no-dns-sshfp
+              - --no-krb5-offline-passwords
+      always:
+        - name: Delete remote enrollment staging
+          ansible.builtin.file:
+            path: "{{ join_stage.path }}"
+            state: absent
+          when: join_stage.path is defined
+
+    - name: Require a root-owned protected host keytab
+      ansible.builtin.file:
+        path: /etc/krb5.keytab
+        state: file
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Verify the client host principal
+      ansible.builtin.import_tasks: kerberos-probe.yml
+      vars:
+        probe_host: "{{ client.fqdn }}"
+
+    - name: Limit SSSD offline credential use
+      ansible.builtin.copy:
+        dest: /etc/sssd/conf.d/90-directory-offline.conf
+        owner: root
+        group: root
+        mode: '0600'
+        content: |
+          [pam]
+          offline_credentials_expiration = 1
+          offline_failed_login_attempts = 3
+          offline_failed_login_delay = 15
+      notify: Restart SSSD
+
+    - name: Validate SSSD configuration
+      ansible.builtin.command: sssctl config-check
+      changed_when: false
+
+    - name: Apply SSSD configuration before lookup
+      ansible.builtin.meta: flush_handlers
+
+    - name: Require a working IPA NSS lookup
+      ansible.builtin.command:
+        argv: [getent, passwd, "{{ item }}"]
+      changed_when: false
+      loop: "{{ directory.policy.login_members }}"
+  handlers:
+    - name: Restart SSSD
+      ansible.builtin.service:
+        name: sssd
+        state: restarted

@@ -1,7 +1,9 @@
 schemaVersion: v0alpha1
 name: directory
-status: scaffold
+status: rc2-candidate
 capabilities:
-  implemented: [validate, status]
-  planned: [plan, apply, health, backup, restore, upgrade, destroy]
-dependencies: [identity, workstation]
+  implemented: [validate, plan, apply, status, health, backup, restore, enroll, unenroll]
+  not_implemented: [upgrade]
+  unsupported: [destroy]
+dependencies: []
+consumers: [identity, workstation]

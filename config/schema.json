@@ -1,18 +1,338 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "directory scaffold example",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "service",
-    "environment"
-  ],
   "properties": {
+    "schemaVersion": {
+      "const": "directory/v1alpha1"
+    },
     "service": {
       "const": "directory"
     },
     "environment": {
-      "const": "example"
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+      "maxLength": 253
+    },
+    "domain": {
+      "type": "string",
+      "pattern": "^(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}$",
+      "maxLength": 253
+    },
+    "realm": {
+      "type": "string",
+      "pattern": "^[A-Z0-9.-]+$",
+      "maxLength": 253
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ssh_user": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+          "maxLength": 253
+        },
+        "ssh_port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "ssh_address": {
+          "type": "string",
+          "pattern": "^[0-9.]+$",
+          "maxLength": 253
+        },
+        "profile": {
+          "const": "rocky-9.9"
+        },
+        "fqdn": {
+          "type": "string",
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}$",
+          "maxLength": 253
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^[0-9.]+$",
+          "maxLength": 253
+        },
+        "subnet": {
+          "type": "string",
+          "pattern": "^[0-9.]+/(?:8|16|24)$",
+          "maxLength": 253
+        },
+        "reverse_zone": {
+          "type": "string",
+          "pattern": "^(?:[0-9]{1,3}\\.){1,3}in-addr\\.arpa\\.$",
+          "maxLength": 253
+        },
+        "forwarders": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9.]+$",
+            "maxLength": 253
+          },
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "time_servers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[0-9.]+|(?:[a-z][a-z0-9-]*\\.)+[a-z][a-z0-9-]*)$",
+            "maxLength": 253
+          },
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "ssh_user",
+        "ssh_port",
+        "profile",
+        "fqdn",
+        "address",
+        "subnet",
+        "reverse_zone",
+        "forwarders",
+        "time_servers"
+      ]
+    },
+    "ssh_known_hosts": {
+      "type": "string",
+      "pattern": "^/[A-Za-z0-9_./-]+$",
+      "maxLength": 253
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "directory_manager": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$",
+          "maxLength": 253
+        },
+        "ipa_admin": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$",
+          "maxLength": 253
+        },
+        "ldaps_bind": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$",
+          "maxLength": 253
+        }
+      },
+      "required": [
+        "directory_manager",
+        "ipa_admin"
+      ]
+    },
+    "ca": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "certificate": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$",
+          "maxLength": 253
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 253
+        }
+      },
+      "required": [
+        "certificate",
+        "sha256"
+      ]
+    },
+    "clients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ssh_user": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+            "maxLength": 253
+          },
+          "ssh_port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "ssh_address": {
+            "type": "string",
+            "pattern": "^[0-9.]+$",
+            "maxLength": 253
+          },
+          "fqdn": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}$",
+            "maxLength": 253
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^[0-9.]+$",
+            "maxLength": 253
+          },
+          "profile": {
+            "enum": [
+              "rocky-9.9",
+              "fedora-44",
+              "ubuntu-24.04",
+              "arch"
+            ]
+          },
+          "enrollment_keytab": {
+            "type": "string",
+            "pattern": "^/[A-Za-z0-9_./-]+$",
+            "maxLength": 253
+          }
+        },
+        "required": [
+          "ssh_user",
+          "ssh_port",
+          "fqdn",
+          "address",
+          "profile",
+          "enrollment_keytab"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "users": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+                "maxLength": 253
+              },
+              "first": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z .'-]{0,62}$",
+                "maxLength": 253
+              },
+              "last": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z .'-]{0,62}$",
+                "maxLength": 253
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "first",
+              "last",
+              "enabled"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "login_members": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+            "maxLength": 253
+          },
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "web_members": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+            "maxLength": 253
+          },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "sudo_members": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,30}$",
+            "maxLength": 253
+          },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "users",
+        "login_members",
+        "web_members",
+        "sudo_members"
+      ]
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^sftp:[a-z][a-z0-9-]*:/[A-Za-z0-9/_-]+$",
+          "maxLength": 253
+        },
+        "password_file": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$",
+          "maxLength": 253
+        },
+        "snapshot": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 253
+        }
+      },
+      "required": [
+        "repository",
+        "password_file"
+      ]
+    },
+    "ssh_identity_public_key": {
+      "type": "string",
+      "pattern": "^/[A-Za-z0-9_./-]+$",
+      "maxLength": 253
     }
-  }
+  },
+  "required": [
+    "schemaVersion",
+    "service",
+    "environment",
+    "domain",
+    "realm",
+    "server",
+    "ssh_known_hosts",
+    "secrets",
+    "clients",
+    "policy",
+    "ssh_identity_public_key"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Directory RC2 configuration"
 }

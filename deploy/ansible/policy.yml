@@ -1,0 +1,126 @@
+---
+- name: Ensure declared user identities exist
+  freeipa.ansible_freeipa.ipauser:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item.name }}"
+    first: "{{ item.first }}"
+    last: "{{ item.last }}"
+    shell: /bin/bash
+  loop: "{{ directory.policy.users }}"
+
+- name: Reconcile declared account enabled status
+  freeipa.ansible_freeipa.ipauser:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item.name }}"
+    state: "{{ 'enabled' if item.enabled else 'disabled' }}"
+  loop: "{{ directory.policy.users }}"
+
+- name: Reconcile exact access group membership
+  freeipa.ansible_freeipa.ipagroup:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item.name }}"
+    user: "{{ item.members }}"
+  loop:
+    - {name: directory-login, members: "{{ directory.policy.login_members }}"}
+    - {name: directory-web, members: "{{ directory.policy.web_members }}"}
+    - {name: directory-sudo, members: "{{ directory.policy.sudo_members }}"}
+
+- name: Pre-create each client principal
+  freeipa.ansible_freeipa.ipahost:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item.fqdn }}"
+    force: true
+  loop: "{{ managed_clients }}"
+
+- name: Create corresponding static forward and reverse records
+  freeipa.ansible_freeipa.ipadnsrecord:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    zone_name: "{{ directory.domain }}"
+    name: "{{ item.fqdn.split('.')[0] }}"
+    a_ip_address: "{{ item.address }}"
+    a_create_reverse: true
+  loop: "{{ managed_clients }}"
+
+- name: Limit forward dynamic DNS to the exact host principal and its address records
+  freeipa.ansible_freeipa.ipadnszone:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ directory.domain }}"
+    dynamic_update: "{{ managed_clients | length > 0 }}"
+    update_policy: >-
+      {% if managed_clients | length > 0 -%}
+      {% for item in managed_clients -%}
+      grant host/{{ item.fqdn }}@{{ directory.realm }} name {{ item.fqdn }}. A;
+      {% endfor -%}
+      {% else -%}
+      deny * wildcard *.{{ directory.domain }}. ANY;
+      {% endif %}
+
+- name: Disable dynamic updates in reverse zones
+  freeipa.ansible_freeipa.ipadnszone:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ directory.server.reverse_zone }}"
+    dynamic_update: false
+
+- name: Declare private host access policy
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: directory-login
+    group: [directory-login]
+    host: "{{ managed_clients | map(attribute='fqdn') | list }}"
+    hbacsvc: [sshd, login]
+  when: managed_clients | length > 0
+
+- name: Reconcile managed HBAC rule activation
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: directory-login
+    state: "{{ 'enabled' if managed_clients | length > 0 else 'absent' }}"
+
+- name: Disable the default broad HBAC rule
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: allow_all
+    state: disabled
+
+- name: Declare sudo PAM access for the eligible group only
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: directory-sudo
+    group: [directory-sudo]
+    host: "{{ managed_clients | map(attribute='fqdn') | list }}"
+    hbacsvc: [sudo]
+  when: managed_clients | length > 0
+
+- name: Reconcile sudo PAM rule activation
+  freeipa.ansible_freeipa.ipahbacrule:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: directory-sudo
+    state: "{{ 'enabled' if managed_clients | length > 0 else 'absent' }}"
+
+- name: Declare a single service status command
+  freeipa.ansible_freeipa.ipasudocmd:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: /usr/bin/systemctl is-active sssd
+
+- name: Apply host-scoped sudo policy
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: directory-sssd-status
+    group: [directory-sudo]
+    host: "{{ managed_clients | map(attribute='fqdn') | list }}"
+    allow_sudocmd: [/usr/bin/systemctl is-active sssd]
+  when: managed_clients | length > 0
+
+- name: Remove the sudo policy when no clients are declared
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: directory-sssd-status
+    state: absent
+  when: managed_clients | length == 0
+
+- name: Configure the dedicated LDAPS bind
+  ansible.builtin.include_tasks:
+    file: ldaps-policy.yml
+    apply:
+      no_log: true
+  when: directory.secrets.ldaps_bind is defined
