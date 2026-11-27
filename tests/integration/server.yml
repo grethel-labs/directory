@@ -73,12 +73,17 @@
               - "{{ temporary.path }}/bind"
               - -b
               - "cn=users,cn=accounts,{{ base_dn }}"
-              - "(&(uid={{ acceptance_allowed }})(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ base_dn }}))"
+              - "(&(uid={{ acceptance_allowed }})(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ base_dn }})(!(nsAccountLock=TRUE)))"
               - uid
+              - ipaUniqueID
+              - homeDirectory
+              - uidNumber
           register: bind_read
           changed_when: false
           failed_when: >-
-            bind_read.rc != 0 or ('uid: ' ~ acceptance_allowed) not in bind_read.stdout_lines
+            bind_read.rc != 0 or ('uid: ' ~ acceptance_allowed) not in bind_read.stdout_lines or
+            bind_read.stdout_lines | select('match', '(?i)^ipaUniqueID: ') | list | length != 1 or
+            bind_read.stdout_lines | select('match', '(?i)^(homeDirectory|uidNumber):') | list | length > 0
 
         - name: Confirm the bind can read the synchronization group
           ansible.builtin.command:
@@ -105,6 +110,43 @@
             ('member: uid=' ~ acceptance_denied ~ ',cn=users,cn=accounts,' ~ base_dn)
             in group_read.stdout_lines
 
+        - name: Confirm the bind cannot read unentitled users or the admins group
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                   -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                   -b, "{{ item.base }},cn=accounts,{{ base_dn }}", "{{ item.filter }}", uid, cn, member]
+          register: unrelated_entry
+          changed_when: false
+          failed_when: unrelated_entry.rc != 0 or unrelated_entry.stdout | trim | length > 0
+          loop:
+            - {base: cn=users, filter: "(|(uid={{ acceptance_denied }})(uid=admin))"}
+            - {base: cn=groups, filter: "(cn=admins)"}
+
+        - name: Check that withdrawing the entitlement removes the user's directory view
+          block:
+            - name: Withdraw the synthetic user's web entitlement
+              ansible.builtin.command:
+                argv: [ipa, group-remove-member, directory-web, "--users={{ acceptance_allowed }}"]
+              environment:
+                KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+              register: web_entitlement_removed
+
+            - name: Require the bind to lose visibility after membership removal
+              ansible.builtin.command:
+                argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                       -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                       -b, "cn=users,cn=accounts,{{ base_dn }}", "(uid={{ acceptance_allowed }})", uid]
+              register: withdrawn_user
+              changed_when: false
+              failed_when: withdrawn_user.rc != 0 or withdrawn_user.stdout | trim | length > 0
+          always:
+            - name: Restore the synthetic user's web entitlement
+              ansible.builtin.command:
+                argv: [ipa, group-add-member, directory-web, "--users={{ acceptance_allowed }}"]
+              environment:
+                KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+              when: web_entitlement_removed is changed
+
         - name: Confirm an unexpected certificate name is rejected
           ansible.builtin.command:
             argv: [ldapsearch, -LLL, -x, -H, ldaps://127.0.0.1, -b, "", -s, base, "(objectClass=*)", namingContexts]
@@ -124,7 +166,7 @@
               - -y
               - "{{ temporary.path }}/bind"
             stdin: |
-              dn: uid={{ acceptance_denied }},cn=users,cn=accounts,{{ base_dn }}
+              dn: uid={{ acceptance_allowed }},cn=users,cn=accounts,{{ base_dn }}
               changetype: modify
               replace: description
               description: disposable authorization probe

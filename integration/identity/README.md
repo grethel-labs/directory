@@ -1,6 +1,6 @@
 # Authentik LDAPS handoff
 
-Identity owns the authentik LDAP source. Directory provisions a dedicated `authentik-sync` system account when `secrets.ldaps_bind` is supplied. Its explicit role grants read, search and compare for the listed synchronization attributes and has no IPA writes. Stock IPA shared read ACIs can expose additional ordinary directory attributes to authenticated binds. Treat the synchronization filter as application scoping and verify actual visibility with the exact bind before enabling the source.
+Identity owns the authentik LDAP source. Directory provisions a dedicated `authentik-sync` system account when `secrets.ldaps_bind` is supplied. Its explicit role grants read, search and compare for the listed synchronization attributes. The role adds Directory Server deny rules for this bind DN to restrict inherited read rights to entitled, enabled users, the synchronization group and its search bases. Verify actual visibility and write denial with the exact bind before enabling the source.
 
 | Setting | Value for the example domain |
 | --- | --- |
@@ -19,3 +19,4 @@ Identity owns the authentik LDAP source. Directory provisions a dedicated `authe
 Restrict TCP 636 to the identity host. Acceptance tests must exercise the exact TLS trust settings, permitted user and group lookups, ineligible account filtering, rejected write and wrong CA and wrong hostname. Revocation also requires the identity service to revoke existing sessions and synchronize entitlement changes.
 
 [Authentik upstream FreeIPA source](https://main.goauthentik.io/users-sources/sources/directory-sync/freeipa/).
+[Directory Server access-control reference](https://docs.redhat.com/en/documentation/red_hat_directory_server/12/html-single/managing_access_control/index).

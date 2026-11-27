@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- Initial documentation and local validation scaffold; deployment is not implemented.
-
-## Unreleased
-
 - Added strict versioned YAML, deterministic CLI plans and Ansible operations for private FreeIPA.
 - Pinned Rocky Linux, FreeIPA RPMs, ansible-freeipa, OpenTofu, the Proxmox provider and Restic.
 - Added scoped Proxmox provisioning, IPA access and DNS policy, pinned client CA enrollment, Authentik LDAPS handoff and full encrypted recovery workflows.
@@ -18,3 +14,9 @@
 - Normalize DNS update-policy whitespace before submitting exact host grants to FreeIPA.
 - Escape host principals for BIND, validate the policy against the installed parser and reload the authoritative zone after a change.
 - Extend Dogtag's startup window during a full restore and run the encrypted recovery check from a fenced CI fixture when supplied.
+- Keep transient Kerberos probe files out of Ansible's configuration change counts.
+- Scope inherited LDAP reads to the dedicated authentik bind's synchronization data and accept upstream no-change responses during reapply.
+
+## Initial scaffold
+
+- Initial documentation and local validation scaffold; deployment was pending.

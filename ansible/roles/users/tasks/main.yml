@@ -70,6 +70,7 @@
         path: /run
         state: directory
         prefix: directory-policy-
+      changed_when: false
       register: policy_cache
 
     - name: Authenticate the short-lived policy test session
@@ -101,6 +102,7 @@
       ansible.builtin.file:
         path: "{{ policy_cache.path }}"
         state: absent
+      changed_when: false
       when: policy_cache.path is defined
 
 - name: Declare the PAM services requested by workstation profiles

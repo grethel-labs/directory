@@ -6,6 +6,7 @@
         state: directory
         prefix: directory-krb5-
         path: /run
+      changed_when: false
       register: kcache
     - name: Obtain a Kerberos TGT with the server keytab
       ansible.builtin.command:
@@ -24,4 +25,5 @@
       ansible.builtin.file:
         path: "{{ kcache.path }}"
         state: absent
+      changed_when: false
       when: kcache.path is defined
