@@ -16,6 +16,7 @@
 - Extend Dogtag's startup window during a full restore and run the encrypted recovery check from a fenced CI fixture when supplied.
 - Keep transient Kerberos probe files out of Ansible's configuration change counts.
 - Scope inherited LDAP reads to the dedicated authentik bind's synchronization data and accept upstream no-change responses during reapply.
+- Continue client retirement when native uninstall has already disabled the host principal, so the managed DNS records are still removed.
 
 ## Initial scaffold
 

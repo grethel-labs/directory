@@ -29,6 +29,13 @@
         ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
         name: "{{ client.fqdn }}"
         state: disabled
+      register: host_retirement
+      # Native client uninstall can revoke the principal before this server step.
+      failed_when:
+        - host_retirement is failed
+        - >-
+          host_retirement.msg | default('') !=
+          'host_disable: ' ~ client.fqdn ~ ': This entry is already disabled'
       no_log: true
 
     - name: Remove the exact managed address and reverse records
