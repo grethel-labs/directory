@@ -79,3 +79,29 @@ class DirectoryContractTest(unittest.TestCase):
         for confirmation in (None, 'other.ipa.lab.test'):
             code, result = self.exercise('restore', drill, confirm_restore=confirmation)
             self.assertEqual((code, result['result']), (2, 'invalid_config'))
+
+    def test_dns_update_policy_renders_exact_host_grants(self):
+        import yaml
+        from jinja2 import Environment
+
+        policy_file = ROOT / 'ansible/roles/dns/tasks/main.yml'
+        tasks = yaml.safe_load(policy_file.read_text())
+        module = 'freeipa.ansible_freeipa.ipadnszone'
+        policy_task = next(task for task in tasks if 'update_policy' in task.get(module, {}))
+        jinja = Environment()
+        inner = jinja.from_string(policy_task['vars']['rendered_dns_update_policy'])
+        outer = jinja.from_string(policy_task[module]['update_policy'])
+        directory = {'domain': 'ipa.lab.test', 'realm': 'IPA.LAB.TEST'}
+        hosts = [{'fqdn': 'one.ipa.lab.test'}, {'fqdn': 'two.ipa.lab.test'}]
+        rendered = outer.render(
+            rendered_dns_update_policy=inner.render(directory=directory, managed_clients=hosts)
+        )
+        self.assertEqual(
+            rendered,
+            'grant host/one.ipa.lab.test@IPA.LAB.TEST name one.ipa.lab.test. A; '
+            'grant host/two.ipa.lab.test@IPA.LAB.TEST name two.ipa.lab.test. A;',
+        )
+        empty = outer.render(
+            rendered_dns_update_policy=inner.render(directory=directory, managed_clients=[])
+        )
+        self.assertEqual(empty, 'deny * wildcard *.ipa.lab.test. ANY;')

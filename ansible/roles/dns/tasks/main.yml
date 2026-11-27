@@ -28,7 +28,9 @@
     ipaadmin_password: "{{ ipaadmin_password }}"
     name: "{{ directory.domain }}"
     dynamic_update: "{{ managed_clients | length > 0 }}"
-    update_policy: >-
+    update_policy: "{{ rendered_dns_update_policy | trim }}"
+  vars:
+    rendered_dns_update_policy: >-
       {% if managed_clients | length > 0 -%}
       {% for item in managed_clients -%}
       grant host/{{ item.fqdn }}@{{ directory.realm }} name {{ item.fqdn }}. A;
