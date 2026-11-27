@@ -4,6 +4,8 @@ Use the `drill` environment and an isolated copy of the example. Supply only syn
 
 For client qualification, repeat these checks per OS profile. The optional `tests/integration/client.yml` play reboots one enrolled disposable client, verifies its protected host keytab, and checks Kerberos, NSS and PAM account policy. Provide `client-inventory.json` on the manual fixture runner to run it automatically.
 
+Run `tests/integration/account-lifecycle.yml` with the same disposable server inventory to exercise direct, certificate-verified LDAPS user authentication. The probe generates its own credentials, creates and removes a temporary account and group policy, and verifies initial expiry, Kerberos rotation, refusal of the old password, account lockout and recovery, administrative disablement and re-enable, and rejection of an unrelated CA. The manual fixture workflow runs this probe after the server authorization play.
+
 1. Enroll a single-use host keytab. Confirm signed client packages, verified CA, NSS output and host TGT. Enroll a second time to check that the host keytab persists.
 2. Log in as the allowed user through the target PAM service. Check home ownership and confirm denied user and sudo decisions. Reboot, repeat both decisions and check independent local management.
 3. Change an account's group memberships, apply again and verify the online change. Disconnect IPA and exercise offline behavior. Verify that independent recovery can stop and clear cached authorization.

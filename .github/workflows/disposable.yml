@@ -29,6 +29,7 @@ jobs:
           bin/service apply --config "$fixture/directory.yaml" --format json
           bin/service health --config "$fixture/directory.yaml" --format json
           ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/server.yml
+          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/account-lifecycle.yml
           bin/service backup --config "$fixture/directory.yaml" --format json > "$RUNNER_TEMP/directory-backup.json"
           cat "$RUNNER_TEMP/directory-backup.json"
       - name: Check an enrolled disposable client when provided

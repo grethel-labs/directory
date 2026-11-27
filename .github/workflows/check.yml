@@ -17,6 +17,7 @@ jobs:
           git show --check --oneline HEAD
           python3 -m compileall -q src
           sh -n tests/recovery/verify-restore.sh
+          sh -n tests/integration/account-lifecycle.sh
       - name: Verify the collection and check playbook syntax
         env:
           ANSIBLE_CONFIG: ansible/ansible.cfg
@@ -31,6 +32,7 @@ jobs:
           done
           ansible-playbook --syntax-check -i local/syntax.ini tests/integration/server.yml
           ansible-playbook --syntax-check -i local/syntax.ini tests/integration/client.yml
+          ansible-playbook --syntax-check -i local/syntax.ini tests/integration/account-lifecycle.yml
       - name: Verify OpenTofu and validate the Proxmox configuration
         env:
           OPENTOFU_ENFORCE_GPG_VALIDATION: "true"

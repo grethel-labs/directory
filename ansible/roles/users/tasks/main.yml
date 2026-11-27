@@ -1,4 +1,10 @@
 ---
+- name: Reject expired passwords on LDAP binds
+  freeipa.ansible_freeipa.ipapwpolicy:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: global_policy
+    gracelimit: 0
+
 - name: Ensure declared user identities exist
   freeipa.ansible_freeipa.ipauser:
     ipaadmin_password: "{{ ipaadmin_password }}"

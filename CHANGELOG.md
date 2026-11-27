@@ -18,6 +18,7 @@
 - Scope inherited LDAP reads to the dedicated authentik bind's synchronization data and accept upstream no-change responses during reapply.
 - Continue client retirement when native uninstall has already disabled the host principal, so the managed DNS records are still removed.
 - Reconcile exact application entitlement groups and scope authentik LDAP visibility to the declared set.
+- Disable LDAP password grace binds after expiry through native FreeIPA policy and add a disposable account lifecycle probe.
 
 ## Initial scaffold
 

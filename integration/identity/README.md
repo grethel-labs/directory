@@ -14,7 +14,7 @@ Identity owns the authentik LDAP source. Directory provisions a dedicated `authe
 | User filter | `(&(objectClass=person)(memberOf=cn=directory-web,cn=groups,cn=accounts,dc=ipa,dc=lab,dc=test)(!(nsAccountLock=TRUE)))` |
 | Group filter | `(&(objectClass=groupOfNames)(|(cn=directory-web)(cn=identity-netbird)(cn=identity-wiki)))` for the declared example groups |
 | Mappings | `uid` username, `cn` name, `mail` email, `ipaUniqueID` stable object identity, `member` group membership |
-| Passwords | Disable password writeback and internal password updates. User authentication uses an LDAPS user bind. |
+| Passwords | Disable password writeback and internal password updates. User authentication uses an LDAPS user bind. The managed IPA global policy rejects expired passwords on LDAP binds. Apply the same grace limit to any custom group policy covering web users. |
 
 Declare each shared application entitlement in `policy.web_application_groups` with the same name Identity configures. Its direct members must be in `policy.web_members`. Clear a retiring group's members before removing it from the manifest. Removing its declaration withdraws bind visibility and leaves the IPA group object available for independent retirement. These groups grant application admission only. Restrict TCP 636 to the identity host. Acceptance tests must exercise the exact TLS trust settings, permitted user and group lookups, ineligible account filtering, rejected write, wrong CA and wrong hostname. Revocation also requires the identity service to revoke existing sessions and synchronize entitlement changes.
 
