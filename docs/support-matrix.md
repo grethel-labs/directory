@@ -7,10 +7,10 @@
 | Rocky Linux 9.9 client | Native ipa-client RPM. | Pending enrollment, access and reboot tests. |
 | Ubuntu 24.04 LTS client | Ubuntu Universe freeipa-client. | ARM cloud image boot and pinned package installation passed. Enrollment, PAM/NSS, homes and reboot remain pending. |
 | Fedora 44 client | Fedora freeipa-client RPM. | ARM cloud image boot and signed package installation passed. Enrollment, authselect and reboot tests remain pending. |
-| Arch Linux client | ArchWiki documents a manual configuration. | Unsupported for automated enrollment. |
+| Arch Linux client | The official package index returned no `freeipa-client`; the AUR lists community package `4.13.5-1`. Arch is outside the listed upstream role distributions. | Unsupported for automated enrollment. |
 | Ubuntu, Fedora or Arch server and multiserver IPA | Outside the dedicated server profile. | Unsupported. |
 
-[Ubuntu package catalog](https://packages.ubuntu.com/noble/freeipa-client) · [Fedora package catalog](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) · [ArchWiki manual client](https://wiki.archlinux.org/title/FreeIPA).
+[Ubuntu package catalog](https://packages.ubuntu.com/noble/freeipa-client) · [Fedora package catalog](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) · [Arch package index](https://archlinux.org/packages/) · [AUR package](https://aur.archlinux.org/packages/freeipa-client) · [Upstream client role](https://github.com/freeipa/ansible-freeipa/blob/v1.17.0/roles/ipaclient/README.md).
 
 The managed DNS profile supports IPv4 on octet-boundary networks and reserved private namespaces under `.test`, `.internal` or `.home.arpa`. A subdomain of an externally registered domain requires separately verified delegation and is outside this profile. IPv6 and RFC 2317 classless reverse delegation are outside this profile.
 
