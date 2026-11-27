@@ -2,7 +2,7 @@
 
 Use the `drill` environment and an isolated copy of the example. Supply only synthetic credentials. Add one enabled user in both the login and web groups and one disabled user outside both groups. Apply twice and observe the second play recap. On a trusted controller with the pinned collection, run `tests/integration/server.yml` with an inventory that uses the `ipa_server` group and the validated `directory` mapping. Set `acceptance_allowed`, `acceptance_denied` and `acceptance_client` to their synthetic account names and client FQDN. The play checks an HBAC grant and refusal, verified LDAPS user and group visibility, write denial, and private certificate issuance, reissuance and revocation. Scheduled certmonger renewal has a separate runtime gate.
 
-For client qualification, repeat these checks per OS profile.
+For client qualification, repeat these checks per OS profile. The optional `tests/integration/client.yml` play reboots one enrolled disposable client, verifies its protected host keytab, and checks Kerberos, NSS and PAM account policy. Provide `client-inventory.json` on the manual fixture runner to run it automatically.
 
 1. Enroll a single-use host keytab. Confirm signed client packages, verified CA, NSS output and host TGT. Enroll a second time to check that the host keytab persists.
 2. Log in as the allowed user through the target PAM service. Check home ownership and confirm denied user and sudo decisions. Reboot, repeat both decisions and check independent local management.

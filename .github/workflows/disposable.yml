@@ -30,3 +30,10 @@ jobs:
           bin/service health --config "$fixture/directory.yaml" --format json
           ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/server.yml
           bin/service backup --config "$fixture/directory.yaml" --format json
+      - name: Check an enrolled disposable client when provided
+        run: |
+          . .venv/bin/activate
+          fixture=/run/directory-acceptance
+          if test -f "$fixture/client-inventory.json"; then
+            ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml
+          fi

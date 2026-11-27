@@ -1,0 +1,63 @@
+---
+- name: Confirm a disposable client target was selected
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require exactly one enrolled guest in the fixture inventory
+      ansible.builtin.assert:
+        that:
+          - groups.ipa_client | default([]) | length == 1
+
+- name: Check client identity and PAM authorization after an actual reboot
+  hosts: ipa_client
+  gather_facts: false
+  become: true
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Require a disposable fixture and named synthetic users
+      ansible.builtin.assert:
+        that:
+          - directory.environment == 'drill'
+          - acceptance_allowed in directory.policy.login_members
+          - acceptance_denied not in directory.policy.login_members
+          - acceptance_allowed != acceptance_denied
+          - inventory_hostname == client.fqdn
+
+    - name: Prove independent management access through reboot
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+
+    - name: Check the protected host keytab
+      ansible.builtin.stat:
+        path: /etc/krb5.keytab
+        follow: false
+      register: enrollment_keytab
+      failed_when: >-
+        not enrollment_keytab.stat.isreg | default(false) or
+        enrollment_keytab.stat.uid != 0 or enrollment_keytab.stat.mode != '0600'
+
+    - name: Obtain a host Kerberos TGT and service ticket after reboot
+      ansible.builtin.import_tasks: ../../ansible/playbooks/kerberos-probe.yml
+      vars:
+        probe_host: "{{ client.fqdn }}"
+
+    - name: Require the permitted subject to resolve through IPA-backed NSS
+      ansible.builtin.command:
+        argv: [getent, -s, sss, passwd, "{{ acceptance_allowed }}"]
+      changed_when: false
+
+    - name: Check the expected PAM account-policy outcomes via SSSD
+      ansible.builtin.command:
+        argv: [sssctl, user-checks, -a, acct, -s, "{{ item.service }}", "{{ item.user }}"]
+      register: pam_probe
+      changed_when: false
+      loop:
+        - user: "{{ acceptance_allowed }}"
+          service: "{{ client.desktop_pam_service | default('sshd') }}"
+          expected: 'pam_acct_mgmt: Success'
+        - user: "{{ acceptance_denied }}"
+          service: "{{ client.desktop_pam_service | default('sshd') }}"
+          expected: 'pam_acct_mgmt: Permission denied'
+      failed_when: >-
+        item.expected not in (pam_probe.stdout_lines + pam_probe.stderr_lines)

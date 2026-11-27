@@ -30,6 +30,7 @@ jobs:
             ansible-playbook --syntax-check -i local/syntax.ini "ansible/playbooks/$play.yml"
           done
           ansible-playbook --syntax-check -i local/syntax.ini tests/integration/server.yml
+          ansible-playbook --syntax-check -i local/syntax.ini tests/integration/client.yml
       - name: Verify OpenTofu and validate the Proxmox configuration
         env:
           OPENTOFU_ENFORCE_GPG_VALIDATION: "true"

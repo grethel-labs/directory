@@ -10,7 +10,7 @@
 | Private resolver | ipa01 | TCP/UDP 53 for the private domain and reverse delegation. |
 | ipa01 | Approved DNS forwarders and time sources | TCP/UDP 53 and UDP 123. |
 | ipa01 and drill guest | Dedicated off-host storage | TCP 22 SFTP or the configured dedicated SFTP port. |
-| Guests | Approved package mirror | TCP 443 with signed packages. |
+| Guests | Approved package mirror | TCP 443 or the site-approved port for the distribution’s signed package archive. |
 
 IPA stays on its private bridge. The connector and Traefik carry the web identity service under its separate contract. NetBird streaming policy belongs to the gateway and workstation. Disable public DNS publication, home routes and public NAT for IPA. Private DNS delegation uses both forward and reverse zones. The apply play authorizes each host principal to update only its own A record and uses controller-planned PTR records.
 
