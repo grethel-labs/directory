@@ -29,7 +29,8 @@ jobs:
           bin/service apply --config "$fixture/directory.yaml" --format json
           bin/service health --config "$fixture/directory.yaml" --format json
           ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/server.yml
-          bin/service backup --config "$fixture/directory.yaml" --format json
+          bin/service backup --config "$fixture/directory.yaml" --format json > "$RUNNER_TEMP/directory-backup.json"
+          cat "$RUNNER_TEMP/directory-backup.json"
       - name: Check an enrolled disposable client when provided
         run: |
           . .venv/bin/activate
@@ -37,3 +38,42 @@ jobs:
           if test -f "$fixture/client-inventory.json"; then
             ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml
           fi
+      - name: Restore the captured snapshot to an independently fenced guest
+        run: |
+          . .venv/bin/activate
+          fixture=/run/directory-acceptance
+          if ! test -f "$fixture/restore.yaml"; then
+            exit 0
+          fi
+          test -f "$fixture/restore-fenced"
+          PYTHONPATH=src python3 - "$fixture" "$RUNNER_TEMP/directory-backup.json" <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          from directory.cli import load
+
+          fixture, receipt = map(Path, sys.argv[1:])
+          source = load(fixture / 'directory.yaml')
+          target = load(fixture / 'restore.yaml')
+          backup = json.loads(receipt.read_text(encoding='utf-8'))
+          snapshot_id = backup.get('snapshot_id', '')
+          if backup.get('result') != 'ok' or not re.fullmatch(r'[0-9a-f]{64}', snapshot_id):
+              sys.exit('The fixture did not capture a full backup snapshot.')
+          origin, replacement = source['server'], target['server']
+          if any(origin[key] != replacement[key] for key in ('fqdn', 'address', 'profile')):
+              sys.exit('The restore guest must have the same IPA identity as the source.')
+          origin_ssh = (origin.get('ssh_address', origin['address']), origin['ssh_port'])
+          replacement_ssh = (replacement.get('ssh_address', replacement['address']), replacement['ssh_port'])
+          if origin_ssh == replacement_ssh or target['environment'] != 'drill':
+              sys.exit('The restore fixture requires a different pinned management endpoint and drill mode.')
+          target['backup']['snapshot'] = snapshot_id
+          with tempfile.TemporaryDirectory(prefix='directory-recovery-') as stage:
+              config = Path(stage) / 'restore.json'
+              config.write_text(json.dumps(target), encoding='utf-8')
+              config.chmod(0o600)
+              subprocess.run(['tests/recovery/verify-restore.sh', str(config), replacement['fqdn']], check=True)
+          PY

@@ -16,3 +16,5 @@
 - Added a disposable enrolled-client reboot probe for keytab, Kerberos, NSS and PAM account policy.
 - Configure chrony before IPA installation so the upstream nested client can skip NTP and preserve its server time configuration.
 - Normalize DNS update-policy whitespace before submitting exact host grants to FreeIPA.
+- Escape host principals for BIND, validate the policy against the installed parser and reload the authoritative zone after a change.
+- Extend Dogtag's startup window during a full restore and run the encrypted recovery check from a fenced CI fixture when supplied.

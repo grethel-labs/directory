@@ -87,21 +87,24 @@ class DirectoryContractTest(unittest.TestCase):
         policy_file = ROOT / 'ansible/roles/dns/tasks/main.yml'
         tasks = yaml.safe_load(policy_file.read_text())
         module = 'freeipa.ansible_freeipa.ipadnszone'
+        render_task = next(
+            task for task in tasks if 'directory_dns_update_policy' in task.get('ansible.builtin.set_fact', {})
+        )
         policy_task = next(task for task in tasks if 'update_policy' in task.get(module, {}))
         jinja = Environment()
-        inner = jinja.from_string(policy_task['vars']['rendered_dns_update_policy'])
+        inner = jinja.from_string(render_task['ansible.builtin.set_fact']['directory_dns_update_policy'])
         outer = jinja.from_string(policy_task[module]['update_policy'])
         directory = {'domain': 'ipa.lab.test', 'realm': 'IPA.LAB.TEST'}
         hosts = [{'fqdn': 'one.ipa.lab.test'}, {'fqdn': 'two.ipa.lab.test'}]
         rendered = outer.render(
-            rendered_dns_update_policy=inner.render(directory=directory, managed_clients=hosts)
+            directory_dns_update_policy=inner.render(directory=directory, managed_clients=hosts)
         )
         self.assertEqual(
             rendered,
-            'grant host/one.ipa.lab.test@IPA.LAB.TEST name one.ipa.lab.test. A; '
-            'grant host/two.ipa.lab.test@IPA.LAB.TEST name two.ipa.lab.test. A;',
+            r'grant host\047one.ipa.lab.test@IPA.LAB.TEST name one.ipa.lab.test. A; '
+            r'grant host\047two.ipa.lab.test@IPA.LAB.TEST name two.ipa.lab.test. A;',
         )
         empty = outer.render(
-            rendered_dns_update_policy=inner.render(directory=directory, managed_clients=[])
+            directory_dns_update_policy=inner.render(directory=directory, managed_clients=[])
         )
         self.assertEqual(empty, 'deny * wildcard *.ipa.lab.test. ANY;')

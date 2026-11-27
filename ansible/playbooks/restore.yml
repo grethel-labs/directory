@@ -85,6 +85,27 @@
           vars:
             critical_rpms: '^(ipa-(server|client|common)|python3-ipa|389-ds|idm-pki|krb5|bind|sssd)'
 
+        - name: Create the runtime drop-in directory for the restored CA
+          ansible.builtin.file:
+            path: /run/systemd/system/pki-tomcatd@pki-tomcat.service.d
+            state: directory
+            mode: '0755'
+
+        - name: Allow extra time for the restored CA to start
+          ansible.builtin.copy:
+            dest: /run/systemd/system/pki-tomcatd@pki-tomcat.service.d/zz-directory-restore.conf
+            content: |
+              [Service]
+              TimeoutStartSec=300
+            owner: root
+            group: root
+            mode: '0644'
+          register: restore_ca_timeout
+
+        - name: Load the temporary CA recovery timeout
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+
         - name: Restore the selected full IPA archive into the empty guest
           ansible.builtin.command:
             argv:
@@ -102,3 +123,15 @@
             path: "{{ restore_stage.path }}"
             state: absent
           when: restore_stage.path is defined
+
+        - name: Remove the temporary CA recovery timeout
+          ansible.builtin.file:
+            path: /run/systemd/system/pki-tomcatd@pki-tomcat.service.d/zz-directory-restore.conf
+            state: absent
+          when: restore_ca_timeout is defined and restore_ca_timeout is succeeded
+          register: restore_ca_timeout_removed
+
+        - name: Reload the normal CA service settings
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+          when: restore_ca_timeout_removed is changed
