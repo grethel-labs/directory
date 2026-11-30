@@ -14,14 +14,34 @@
     forwarders: "{{ ipa_dns_targets }}"
     forward_policy: only
 
+- name: Reconcile explicitly delegated client reverse zones before creating host records
+  freeipa.ansible_freeipa.ipadnszone:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item }}"
+    dynamic_update: false
+    allow_sync_ptr: false
+    state: present
+  loop: "{{ directory_routed_reverse_zones | mandatory if directory.client_reverse_subnets | default([]) else [] }}"
+
 - name: Create corresponding static forward and reverse records
   freeipa.ansible_freeipa.ipadnsrecord:
     ipaadmin_password: "{{ ipaadmin_password }}"
     zone_name: "{{ directory.domain }}"
     name: "{{ item.fqdn.split('.')[0] }}"
     a_ip_address: "{{ item.address }}"
-    a_create_reverse: true
+    a_create_reverse: "{{ (item.fqdn ~ '.') not in (routed_ptr_records | map(attribute='value')) }}"
   loop: "{{ managed_clients }}"
+  vars:
+    routed_ptr_records: "{{ directory_routed_ptr_records | mandatory if directory.client_reverse_subnets | default([]) else [] }}"
+
+- name: Create explicit static reverse records in the delegated client zones
+  freeipa.ansible_freeipa.ipadnsrecord:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    zone_name: "{{ item.zone }}"
+    name: "{{ item.name }}"
+    record_type: PTR
+    record_value: "{{ item.value }}"
+  loop: "{{ directory_routed_ptr_records | mandatory if directory.client_reverse_subnets | default([]) else [] }}"
 
 - name: Render an exact IPv4 address grant for each managed host principal
   ansible.builtin.set_fact:

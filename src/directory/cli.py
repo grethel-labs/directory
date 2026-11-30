@@ -79,6 +79,27 @@ def private_ip(value):
     return address
 
 
+def reverse_zone(subnet):
+    octets = str(subnet.network_address).split('.')[:subnet.prefixlen // 8]
+    return '.'.join(reversed(octets)) + '.in-addr.arpa.'
+
+
+def managed_subnets(config):
+    server = ipaddress.IPv4Network(config['server']['subnet'])
+    routed = [ipaddress.IPv4Network(value) for value in config.get('client_reverse_subnets', [])]
+    return [server, *sorted(routed)]
+
+
+def ptr_record(host, subnets):
+    address = ipaddress.IPv4Address(host['address'])
+    subnet = next(subnet for subnet in subnets if address in subnet)
+    if subnet.prefixlen % 8:
+        return {'zone': address.reverse_pointer + '.', 'name': '@', 'value': host['fqdn'] + '.'}
+    zone = reverse_zone(subnet)
+    return {'zone': zone, 'name': address.reverse_pointer.removesuffix('.' + zone.rstrip('.')),
+            'value': host['fqdn'] + '.'}
+
+
 def validate_topology(config):
     server = config['server']
     domain = config['domain']
@@ -86,17 +107,17 @@ def validate_topology(config):
             or not domain.endswith(('.test', '.internal', '.home.arpa'))
             or any(label.endswith('-') for label in domain.split('.'))):
         raise InvalidConfig
-    subnet = ipaddress.IPv4Network(server['subnet'])
-    if not any(subnet.subnet_of(network) for network in PRIVATE):
-        raise InvalidConfig
-    reverse = '.'.join(reversed(str(subnet.network_address).split('.')[:subnet.prefixlen // 8]))
-    if server['reverse_zone'] != reverse + '.in-addr.arpa.':
+    subnets = managed_subnets(config)
+    if (server['reverse_zone'] != reverse_zone(subnets[0])
+            or any(not any(subnet.subnet_of(network) for network in PRIVATE) for subnet in subnets)
+            or any(subnet.overlaps(other) for i, subnet in enumerate(subnets) for other in subnets[:i])):
         raise InvalidConfig
     fqdn_set, address_set, ssh_set = set(), set(), set()
     for host in [server, *config['clients']]:
         fqdn = host['fqdn']
         label, _, suffix = fqdn.partition('.')
         address = private_ip(host['address'])
+        allowed_subnets = subnets[:1] if host is server else subnets
         ssh_address = ipaddress.IPv4Address(host.get('ssh_address', host['address']))
         if not ssh_address.is_loopback:
             private_ip(ssh_address)
@@ -104,7 +125,8 @@ def validate_topology(config):
         if (suffix != domain or label.endswith('-') or fqdn in fqdn_set
                 or type(host['ssh_port']) is not int
                 or address in address_set or ssh_target in ssh_set
-                or address not in subnet or address in {subnet.network_address, subnet.broadcast_address}):
+                or not any(subnet.network_address < address < subnet.broadcast_address
+                           for subnet in allowed_subnets)):
             raise InvalidConfig
         fqdn_set.add(fqdn)
         address_set.add(address)
@@ -168,6 +190,9 @@ def inventory(config, client):
 
     server = config['server']
     groups = {'ipa_server': {'hosts': {server['fqdn']: connection(server)}}}
+    subnets = managed_subnets(config)
+    records = [ptr_record(host, subnets) for host in config['clients'] if host['profile'] in PROFILES]
+    routed_zones = sorted({record['zone'] for record in records} - {server['reverse_zone']})
     if client:
         groups['ipa_client'] = {'hosts': {client['fqdn']: connection(client)}}
     known_hosts = config['ssh_known_hosts']
@@ -179,6 +204,9 @@ def inventory(config, client):
             f'-o IdentityFile={identity} -o IdentitiesOnly=yes -o ForwardAgent=no'
         ),
         'directory': config, 'client': client,
+        'client_reverse_record': ptr_record(client, subnets) if client else None,
+        'directory_routed_reverse_zones': routed_zones,
+        'directory_routed_ptr_records': [record for record in records if record['zone'] in routed_zones],
     }, 'children': groups}}
 
 

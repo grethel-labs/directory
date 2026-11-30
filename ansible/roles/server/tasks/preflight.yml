@@ -22,6 +22,7 @@
       - "ipa-server-{{ directory_ipa_rpm }}"
       - "ipa-server-dns-{{ directory_ipa_rpm }}"
       - "ipa-healthcheck-{{ directory_healthcheck_rpm }}"
+      - "certmonger-{{ directory_certmonger_rpm }}"
       - bind-utils
       - chrony
       - firewalld
@@ -56,7 +57,7 @@
     line: "{{ directory.server.address }} {{ directory.server.fqdn }} {{ directory.server.fqdn.split('.')[0] }}"
 - name: Check installed package version
   ansible.builtin.command:
-    argv: [rpm, -q, ipa-server, ipa-server-dns, --queryformat, '%{VERSION}-%{RELEASE}\n']
-  register: ipa_versions
+    argv: [rpm, -q, ipa-server, ipa-server-dns, certmonger, --queryformat, '%{VERSION}-%{RELEASE}\n']
+  register: directory_package_versions
   changed_when: false
-  failed_when: ipa_versions.stdout_lines != [directory_ipa_rpm, directory_ipa_rpm]
+  failed_when: directory_package_versions.stdout_lines != [directory_ipa_rpm, directory_ipa_rpm, directory_certmonger_rpm]

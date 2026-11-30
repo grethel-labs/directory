@@ -12,7 +12,7 @@
 
 [Ubuntu package catalog](https://packages.ubuntu.com/noble/freeipa-client) · [Fedora package catalog](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) · [Arch package index](https://archlinux.org/packages/) · [AUR package](https://aur.archlinux.org/packages/freeipa-client) · [Upstream client role](https://github.com/freeipa/ansible-freeipa/blob/v1.17.0/roles/ipaclient/README.md).
 
-The managed DNS profile supports IPv4 on octet-boundary networks and reserved private namespaces under `.test`, `.internal` or `.home.arpa`. A subdomain of an externally registered domain requires separately verified delegation and is outside this profile. IPv6 and RFC 2317 classless reverse delegation are outside this profile.
+The managed DNS profile supports reserved private namespaces under `.test`, `.internal` or `.home.arpa`. The IPA server subnet uses an octet-boundary IPv4 reverse zone. Explicit routed client scopes accept private `/8`, `/16`, and `/24` through `/30` networks. Classless client scopes use exact per-host reverse zones. IPv6, RFC 2317 CNAME redirection, and subdomains of externally registered domains are outside this profile. See the [workstation handoff](../integration/workstation/README.md) for delegation and the live gate.
 
 See the IANA [root zone database](https://www.iana.org/domains/root/db) and [special-use domain list](https://www.iana.org/assignments/special-use-domain-names).
 

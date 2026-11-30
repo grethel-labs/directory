@@ -25,18 +25,39 @@ jobs:
           . .venv/bin/activate
           fixture=/run/directory-acceptance
           test -f "$fixture/disposable"
+          PYTHONPATH=src python3 -c 'import sys; from pathlib import Path; from directory.cli import load; sys.exit(0 if load(Path(sys.argv[1])).get("environment") == "drill" else 1)' "$fixture/directory.yaml"
           bin/service apply --config "$fixture/directory.yaml" --format json
           bin/service apply --config "$fixture/directory.yaml" --format json
           bin/service health --config "$fixture/directory.yaml" --format json
-          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/server.yml
+          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/server.yml -e '{"acceptance_require_identity_source":true}'
           ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/account-lifecycle.yml
+          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/renewal-timer.yml
           bin/service backup --config "$fixture/directory.yaml" --format json > "$RUNNER_TEMP/directory-backup.json"
           cat "$RUNNER_TEMP/directory-backup.json"
       - name: Check an enrolled disposable client when provided
         run: |
           . .venv/bin/activate
           fixture=/run/directory-acceptance
-          if test -f "$fixture/client-inventory.json"; then
+          if test -f "$fixture/routed-client-target"; then
+            test -f "$fixture/client-inventory.json"
+            target=$(cat "$fixture/routed-client-target")
+            PYTHONPATH=src python3 - "$fixture/directory.yaml" "$target" <<'PY'
+          import ipaddress
+          import sys
+          from pathlib import Path
+
+          from directory.cli import load
+
+          config = load(Path(sys.argv[1]))
+          client = next((guest for guest in config['clients'] if guest['fqdn'] == sys.argv[2]), None)
+          if not client or ipaddress.ip_address(client['address']) in ipaddress.ip_network(config['server']['subnet']):
+              sys.exit('The routed fixture requires a declared client outside the IPA server subnet.')
+          PY
+            ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml --tags fresh-enrollment -e "acceptance_routed_target=$target"
+            bin/service enroll --config "$fixture/directory.yaml" --target "$target" --format json
+            bin/service enroll --config "$fixture/directory.yaml" --target "$target" --format json
+            ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml -e "acceptance_routed_target=$target"
+          elif test -f "$fixture/client-inventory.json"; then
             ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml
           fi
       - name: Restore the captured snapshot to an independently fenced guest

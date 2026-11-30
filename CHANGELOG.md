@@ -19,6 +19,10 @@
 - Continue client retirement when native uninstall has already disabled the host principal, so the managed DNS records are still removed.
 - Reconcile exact application entitlement groups and scope authentik LDAP visibility to the declared set.
 - Disable LDAP password grace binds after expiry through native FreeIPA policy and add a disposable account lifecycle probe.
+- Pin the qualified Certmonger RPM and exercise native automatic renewal with a disposable Dogtag profile.
+- Reject unverified public IPA names and unusable guest or gateway addresses in direct OpenTofu plans.
+- Accept explicitly delegated routed workstation subnets and manage exact host PTR zones for classless subnets. Add access VLAN support to the private Proxmox module.
+- Manage the optional per-user LDAP mail attribute used by the installed Identity source and test the exact synchronization filters in the disposable authorization play.
 
 ## Initial scaffold
 

@@ -3,10 +3,11 @@
   hosts: localhost
   gather_facts: false
   tasks:
-    - name: Require exactly one enrolled guest in the fixture inventory
+    - name: Require exactly one client guest in the fixture inventory
       ansible.builtin.assert:
         that:
           - groups.ipa_client | default([]) | length == 1
+      tags: [always]
 
 - name: Check client identity and PAM authorization after an actual reboot
   hosts: ipa_client
@@ -23,10 +24,48 @@
           - acceptance_denied not in directory.policy.login_members
           - acceptance_allowed != acceptance_denied
           - inventory_hostname == client.fqdn
+          - acceptance_routed_target is not defined or client.fqdn == acceptance_routed_target
+      tags: [always]
+
+    - name: Require a fresh routed client before the first enrollment
+      ansible.builtin.stat:
+        path: /etc/ipa/default.conf
+        follow: false
+      register: existing_client
+      failed_when: existing_client.stat.exists
+      tags: [never, fresh-enrollment]
 
     - name: Prove independent management access through reboot
       ansible.builtin.reboot:
         reboot_timeout: 600
+
+    - name: Verify the routed client path and DNS after reboot
+      when: acceptance_routed_target is defined
+      block:
+        - name: Inspect the guest route to the private IPA address
+          ansible.builtin.command:
+            argv: [ip, -j, route, get, "{{ directory.server.address }}"]
+          changed_when: false
+          register: directory_route
+
+        - name: Require a routed hop from the enrolled client address
+          ansible.builtin.assert:
+            that:
+              - route.dst == directory.server.address
+              - route.prefsrc == client.address
+              - route.gateway is defined
+          vars:
+            route: "{{ directory_route.stdout | from_json | first }}"
+
+        - name: Confirm the client resolver returns the routed forward and reverse records
+          ansible.builtin.command:
+            argv: "{{ ['dig', '+short', '+time=3', '+tries=1'] + item.query }}"
+          changed_when: false
+          register: routed_dns
+          failed_when: routed_dns.rc != 0 or routed_dns.stdout_lines != [item.expected]
+          loop:
+            - {query: ["{{ client.fqdn }}", A], expected: "{{ client.address }}"}
+            - {query: [-x, "{{ client.address }}"], expected: "{{ client.fqdn }}."}
 
     - name: Check the protected host keytab
       ansible.builtin.stat:

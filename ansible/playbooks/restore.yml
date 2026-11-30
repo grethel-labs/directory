@@ -83,7 +83,7 @@
             that:
               - original_packages.content | b64decode | split('\n') | select('match', critical_rpms) | sort == current_packages.stdout_lines | select('match', critical_rpms) | sort
           vars:
-            critical_rpms: '^(ipa-(server|client|common)|python3-ipa|389-ds|idm-pki|krb5|bind|sssd)'
+            critical_rpms: '^(ipa-(server|client|common)|python3-ipa|389-ds|idm-pki|krb5|bind|sssd|certmonger)'
 
         - name: Create the runtime drop-in directory for the restored CA
           ansible.builtin.file:

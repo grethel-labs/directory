@@ -11,6 +11,7 @@
     name: "{{ item.name }}"
     first: "{{ item.first }}"
     last: "{{ item.last }}"
+    email: "{{ [item.mail] if item.mail is defined else omit }}"
     shell: /bin/bash
   loop: "{{ directory.policy.users }}"
 

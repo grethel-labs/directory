@@ -45,6 +45,7 @@ resource "proxmox_virtual_environment_vm" "ipa" {
 
   network_device {
     bridge   = var.private_bridge
+    vlan_id  = var.private_vlan_id
     firewall = true
   }
 

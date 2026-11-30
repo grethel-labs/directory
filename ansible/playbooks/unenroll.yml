@@ -46,10 +46,7 @@
         record_type: "{{ item.type }}"
         record_value: "{{ item.value }}"
         state: absent
-      vars:
-        octets: "{{ (directory.server.subnet.split('/')[1] | int) // 8 }}"
-        relative_ptr: "{{ client.address.split('.')[octets:] | reverse | join('.') }}"
       loop:
         - {zone: "{{ directory.domain }}", name: "{{ client.fqdn.split('.')[0] }}", type: A, value: "{{ client.address }}"}
-        - {zone: "{{ directory.server.reverse_zone }}", name: "{{ relative_ptr }}", type: PTR, value: "{{ client.fqdn }}."}
+        - {zone: "{{ client_reverse_record.zone }}", name: "{{ client_reverse_record.name }}", type: PTR, value: "{{ client_reverse_record.value }}"}
       no_log: true

@@ -53,3 +53,59 @@ run "reject_public_vm" {
   }
   expect_failures = [var.address_cidr]
 }
+
+run "routed_workstation_on_private_vlan" {
+  command = plan
+  variables {
+    private_bridge  = "vmbr0"
+    private_vlan_id = 20
+    sources = {
+      management = ["10.20.30.5/32"]
+      ipa_client = ["10.20.70.14/32"]
+      ldaps      = ["10.20.30.11/32"]
+      dns        = ["10.20.30.11/32"]
+    }
+  }
+
+  assert {
+    condition     = proxmox_virtual_environment_vm.ipa.network_device[0].bridge == "vmbr0" && proxmox_virtual_environment_vm.ipa.network_device[0].vlan_id == 20
+    error_message = "The planned VM must use the declared access VLAN on the private bridge."
+  }
+
+  assert {
+    condition     = toset([for rule in proxmox_virtual_environment_firewall_rules.ipa.rule : "${rule.proto}/${rule.dport}" if rule.source == "10.20.70.14/32"]) == toset(["tcp/53", "udp/53", "tcp/80", "tcp/88", "udp/88", "tcp/389", "tcp/443", "tcp/464", "udp/464"])
+    error_message = "The routed workstation must receive only the declared IPA client ports."
+  }
+}
+
+run "reject_out_of_range_vlan" {
+  command = plan
+  variables {
+    private_vlan_id = 4095
+  }
+  expect_failures = [var.private_vlan_id]
+}
+
+run "reject_unverified_public_name" {
+  command = plan
+  variables {
+    fqdn = "ipa.example.net"
+  }
+  expect_failures = [var.fqdn]
+}
+
+run "reject_network_address_as_guest" {
+  command = plan
+  variables {
+    address_cidr = "10.20.30.0/24"
+  }
+  expect_failures = [var.address_cidr]
+}
+
+run "reject_broadcast_gateway" {
+  command = plan
+  variables {
+    gateway = "10.20.30.255"
+  }
+  expect_failures = [var.gateway]
+}

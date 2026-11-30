@@ -223,6 +223,17 @@
     },
     {
       "type": "application",
+      "name": "Certmonger",
+      "version": "0.79.21-1.el9",
+      "purl": "pkg:rpm/rocky/certmonger@0.79.21-1.el9",
+      "licenses": [
+        {
+          "expression": "GPL-3.0-or-later"
+        }
+      ]
+    },
+    {
+      "type": "application",
       "name": "BPG Proxmox provider",
       "version": "0.124.0",
       "purl": "pkg:github/bpg/terraform-provider-proxmox@v0.124.0",

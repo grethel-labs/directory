@@ -6,6 +6,7 @@
   vars:
     bind_dn: "uid=authentik-sync,cn=sysaccounts,cn=etc,{{ base_dn }}"
     base_dn: "{{ 'dc=' ~ directory.domain.split('.') | join(',dc=') }}"
+    allowed_user: "{{ directory.policy.users | selectattr('name', 'equalto', acceptance_allowed) | first }}"
   environment:
     LDAPTLS_CACERT: /etc/ipa/ca.crt
     LDAPTLS_REQCERT: demand
@@ -21,6 +22,7 @@
           - acceptance_denied not in directory.policy.login_members
           - acceptance_denied not in directory.policy.web_members
           - acceptance_client in directory.clients | map(attribute='fqdn')
+          - not (acceptance_require_identity_source | default(false) | bool) or allowed_user.mail is defined
 
     - name: Test positive and negative access with temporary credentials
       no_log: true
@@ -85,6 +87,20 @@
             bind_read.stdout_lines | select('match', '(?i)^ipaUniqueID: ') | list | length != 1 or
             bind_read.stdout_lines | select('match', '(?i)^(homeDirectory|uidNumber):') | list | length > 0
 
+        - name: Confirm the entitled user matches the installed Identity source filter
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                   -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                   -b, "cn=users,cn=accounts,{{ base_dn }}",
+                   "(&(objectClass=posixAccount)(ipaUniqueID=*)(uid={{ acceptance_allowed }})(cn=*)(mail=*)(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ base_dn }}))",
+                   uid, cn, ipaUniqueID, mail]
+          register: identity_user_read
+          changed_when: false
+          failed_when: >-
+            identity_user_read.rc != 0 or ('uid: ' ~ acceptance_allowed) not in identity_user_read.stdout_lines or
+            ('mail: ' ~ allowed_user.mail) not in identity_user_read.stdout_lines
+          when: allowed_user.mail is defined
+
         - name: Confirm the bind can read the synchronization group
           ansible.builtin.command:
             argv:
@@ -114,7 +130,8 @@
           ansible.builtin.command:
             argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
                    -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
-                   -b, "cn=groups,cn=accounts,{{ base_dn }}", "(cn={{ item.name }})", cn, ipaUniqueID, member]
+                   -b, "cn=groups,cn=accounts,{{ base_dn }}",
+                   "(&(objectClass=groupOfNames)(ipaUniqueID=*)(cn={{ item.name }}))", cn, ipaUniqueID, member]
           vars:
             observed_members: >-
               {{ application_group_read.stdout_lines | select('match', '^member: ') | map('split', ',')

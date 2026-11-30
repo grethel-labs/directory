@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,6 +68,50 @@ class DirectoryContractTest(unittest.TestCase):
         self.assertEqual(self.exercise('restore')[0], 4)
         self.assertEqual(self.exercise('enroll', target=target)[0], 2)
 
+    def test_routed_workstation_requires_explicit_private_reverse_scope(self):
+        import yaml
+
+        config = yaml.safe_load(self.example)
+        config['clients'][0]['address'] = '10.20.70.14'
+        config['client_reverse_subnets'] = ['10.20.70.12/30']
+        self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 0)
+        for invalid in (
+            [], ['10.20.0.0/16'], ['10.20.70.12/30', '10.20.70.0/24'],
+            ['10.20.70.13/30'], ['10.20.70.12/31'], ['203.0.113.12/30'],
+        ):
+            with self.subTest(subnets=invalid):
+                config['client_reverse_subnets'] = invalid
+                self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 2)
+        config['client_reverse_subnets'] = ['10.20.70.12/30']
+        for address in ('10.20.70.11', '10.20.70.12', '10.20.70.15'):
+            with self.subTest(address=address):
+                config['clients'][0]['address'] = address
+                self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 2)
+
+    def test_routed_apply_and_retirement_use_the_same_exact_ptr(self):
+        import yaml
+
+        with patch.object(sys, 'path', [str(ROOT / 'src'), *sys.path]):
+            from directory.cli import inventory
+
+        config = yaml.safe_load(self.example)
+        host = config['clients'][0]
+        self.assertEqual(inventory(config, host)['all']['vars']['client_reverse_record'], {
+            'zone': '30.20.10.in-addr.arpa.', 'name': '21', 'value': 'workstation01.ipa.lab.test.',
+        })
+        host['address'] = '10.20.70.14'
+        for subnet, zone, name in (
+            ('10.20.70.12/30', '14.70.20.10.in-addr.arpa.', '@'),
+            ('10.20.70.0/24', '70.20.10.in-addr.arpa.', '14'),
+        ):
+            with self.subTest(subnet=subnet):
+                config['client_reverse_subnets'] = [subnet]
+                retirement = inventory(config, host)['all']['vars']['client_reverse_record']
+                apply = inventory(config, None)['all']['vars']
+                self.assertEqual(retirement, {'zone': zone, 'name': name, 'value': host['fqdn'] + '.'})
+                self.assertEqual(apply['directory_routed_reverse_zones'], [zone])
+                self.assertEqual(apply['directory_routed_ptr_records'], [retirement])
+
     def test_application_groups_require_unique_names_and_web_eligibility(self):
         import yaml
 
@@ -85,6 +130,17 @@ class DirectoryContractTest(unittest.TestCase):
             with self.subTest(groups=invalid):
                 config['policy']['web_application_groups'] = invalid
                 self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 2)
+
+    def test_identity_mail_is_optional_and_validated(self):
+        import yaml
+
+        config = yaml.safe_load(self.example)
+        user = config['policy']['users'][0]
+        self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 0)
+        del user['mail']
+        self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 0)
+        user['mail'] = 'example-user@'
+        self.assertEqual(self.exercise('validate', yaml.safe_dump(config))[0], 2)
 
 
     def test_restore_requires_exact_disposable_target_confirmation(self):

@@ -9,8 +9,12 @@ variable "endpoint" {
 variable "fqdn" {
   type = string
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){2,}$", var.fqdn))
-    error_message = "Supply the dedicated IPA server FQDN."
+    condition = (
+      length(var.fqdn) <= 253 &&
+      can(regex("^[a-z]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z]([a-z0-9-]{0,61}[a-z0-9])?){2,}$", var.fqdn)) &&
+      anytrue([for suffix in [".test", ".internal", ".home.arpa"] : endswith(var.fqdn, suffix)])
+    )
+    error_message = "Supply the dedicated IPA server FQDN under .test, .internal or .home.arpa."
   }
 }
 
@@ -19,11 +23,23 @@ variable "datastore" { type = string }
 variable "vm_id" { type = number }
 variable "template_id" { type = number }
 variable "private_bridge" { type = string }
+variable "private_vlan_id" {
+  description = "Access VLAN tag on the selected VLAN-aware bridge. Omit for a dedicated untagged bridge."
+  type        = number
+  default     = null
+  validation {
+    condition     = var.private_vlan_id == null ? true : var.private_vlan_id >= 1 && var.private_vlan_id <= 4094 && floor(var.private_vlan_id) == var.private_vlan_id
+    error_message = "Use an integer VLAN ID from 1 to 4094, or omit it for an untagged bridge."
+  }
+}
 variable "address_cidr" {
   type = string
   validation {
     condition = try(
-      can(regex("/(8|16|24)$", var.address_cidr)) && anytrue([
+      can(regex("/(8|16|24)$", var.address_cidr)) &&
+      split("/", var.address_cidr)[0] == cidrhost("${split("/", var.address_cidr)[0]}/32", 0) &&
+      !contains([cidrhost(var.address_cidr, 0), cidrhost(var.address_cidr, -1)], split("/", var.address_cidr)[0]) &&
+      anytrue([
         for block in ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] :
         cidrcontains(block, cidrhost(var.address_cidr, 0)) &&
         cidrcontains(block, cidrhost(var.address_cidr, -1))
@@ -36,8 +52,13 @@ variable "address_cidr" {
 variable "gateway" {
   type = string
   validation {
-    condition     = can(cidrcontains(var.address_cidr, var.gateway)) && try(cidrcontains(var.address_cidr, var.gateway), false) && var.gateway != split("/", var.address_cidr)[0]
-    error_message = "Supply a different IPv4 gateway on the declared guest subnet."
+    condition = try(
+      var.gateway == cidrhost("${var.gateway}/32", 0) &&
+      cidrcontains(var.address_cidr, var.gateway) &&
+      !contains([split("/", var.address_cidr)[0], cidrhost(var.address_cidr, 0), cidrhost(var.address_cidr, -1)], var.gateway),
+      false
+    )
+    error_message = "Supply a distinct usable IPv4 gateway on the declared guest subnet."
   }
 }
 variable "bootstrap_dns" { type = list(string) }

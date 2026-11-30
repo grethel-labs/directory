@@ -150,6 +150,17 @@
         "sha256"
       ]
     },
+    "client_reverse_subnets": {
+      "description": "Additional private IPv4 client subnets delegated to IPA, using individual host reverse zones for classless subnets.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9.]+/(?:8|16|2[4-9]|30)$",
+        "maxLength": 18
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    },
     "clients": {
       "type": "array",
       "items": {
@@ -239,6 +250,11 @@
                 "type": "string",
                 "pattern": "^[a-zA-Z][a-zA-Z .'-]{0,62}$",
                 "maxLength": 253
+              },
+              "mail": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_+-]+(?:[.][a-zA-Z0-9_+-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?[.])+[a-zA-Z]{2,63}$",
+                "maxLength": 254
               },
               "enabled": {
                 "type": "boolean"

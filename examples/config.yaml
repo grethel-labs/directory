@@ -32,6 +32,7 @@ policy:
     - name: example-user
       first: Example
       last: User
+      mail: example-user@example.test
       enabled: true
   login_members: [example-user]
   web_members: [example-user]
