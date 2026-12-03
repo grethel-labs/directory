@@ -5,21 +5,19 @@
 
 # directory
 
-Deploys FreeIPA for central Linux identities, internal DNS, and private certificates. Provides reproducible provisioning, access policies, backups, and client enrollment.
+This repository is the place for the configuration, the [OpsTend](https://github.com/grethel-labs/opstend) adapter and the tests for running FreeIPA as the directory of a fleet: Linux identities, internal DNS and private certificates. Today it contains only a scaffold: a service contract and a validator for an example configuration.
 
-[Architecture](docs/architecture.md) · [Quickstart](#quickstart) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+[Quickstart](#quickstart) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
-**Status: initial scaffold.** No deployment or operational service is implemented or tested.
+**Status: initial scaffold.** Nothing is deployed by this repository. No service and no OpsTend adapter is implemented or tested.
 
 ## Purpose and boundaries
 
-FreeIPA provides local identities, DNS and private certificates. This repository will provision and maintain it locally; it does not implement the shared login service.
+FreeIPA provides identities, DNS and private certificates on the local network. It is not the login service for web applications; that is the purpose of [identity](https://github.com/grethel-labs/identity). No upstream software is bundled or pinned here.
 
-See the [target architecture](docs/architecture.md). Planned upstream projects: FreeIPA. Upstream selections and versions are not bundled or pinned here.
+## What exists
 
-## Capabilities and targets
-
-Implemented: local example validation and scaffold checks only. Planned: FreeIPA server provisioning, access policies, backup and client enrollment. No deployment target is currently supported or tested. Planned targets: local Linux FreeIPA server and Linux clients.
+`./bin/service` implements `validate` and `status` for the example configuration. `plan`, `apply`, `health`, `backup`, `restore`, `upgrade` and `destroy` answer `not_implemented` (exit code 3). No deployment target is supported or tested.
 
 ## Quickstart
 
@@ -39,9 +37,9 @@ Secret values must be resolved from protected references at runtime, never store
 
 ## Documentation and related projects
 
-[Architecture source and export](docs/architecture.md) · [Branding](docs/branding.md) · [Operations](docs/operations/README.md) · [Service contract](docs/contract.md) · [OpsTend integration](integration/opstend/README.md)
+[Service contract](docs/contract.md) · [Deployment](deploy/README.md) · [Operations](docs/operations/README.md) · [OpsTend integration](integration/opstend/README.md) · [Branding](docs/branding.md)
 
-Related: [identity](https://github.com/grethel-labs/identity) · [workstation](https://github.com/grethel-labs/workstation) · [OpsTend](https://github.com/grethel-labs/opstend). Their future integration is not implemented here.
+Related: [identity](https://github.com/grethel-labs/identity) · [workstation](https://github.com/grethel-labs/workstation) · [OpsTend](https://github.com/grethel-labs/opstend). No integration with them is implemented here.
 
 ## Development and license
 
