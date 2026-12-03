@@ -3,5 +3,5 @@ name: directory
 status: scaffold
 capabilities:
   implemented: [validate, status]
-  planned: [plan, apply, health, backup, restore, upgrade, destroy]
+  not_implemented: [plan, apply, health, backup, restore, upgrade, destroy]
 dependencies: [identity, workstation]
