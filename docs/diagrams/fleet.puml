@@ -1,0 +1,12 @@
+@startuml
+title The certificates and DNS slot in OpsTend today
+rectangle "OpsTend" {
+  rectangle "slot **certificates**\n(Certificates and DNS)" as slot
+  component "OpsTend's own authority\nfor its nodes only, no DNS" as own
+}
+rectangle "this repository" as repo {
+  component "scaffold\nno adapter" as here
+}
+own --> slot : fills it
+here ..> slot : not connected
+@enduml
