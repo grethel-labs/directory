@@ -1,0 +1,14 @@
+@startuml
+title Purpose – none of this is implemented in this repository
+component "FreeIPA" as ipa
+rectangle "Linux identities\nusers, groups, hosts" as ids
+rectangle "Internal DNS" as dns
+rectangle "Private certificates" as certs
+component "authentik\n(identity)" as ak
+node "Linux workstation VMs\n(workstation)" as ws
+ipa --> ids
+ipa --> dns
+ipa --> certs
+ak ..> ids : users and groups
+ws ..> ids : sign-in
+@enduml
