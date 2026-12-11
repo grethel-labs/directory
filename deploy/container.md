@@ -43,6 +43,41 @@ Copy `/etc/ipa/ca.crt` from the container using the trusted host console or pinn
 
 ## Backup and recovery
 
-Stop the service in an approved maintenance window before taking a consistent copy of the complete named volume. Use an encrypted off-host repository with protected credentials. Preserve data ownership, the SELinux context, the exact image digest, and the original hostname, IP, volume name and user namespace range. Keep a separate copy of the public CA and its fingerprint. Run a restore in a fenced host, verify the original CA, DNS, a Kerberos login and a service certificate before admitting clients. Keep the original server fenced when starting a replacement for the same realm. Follow the [upstream container backup and restore procedure](https://github.com/freeipa/freeipa-container#backup-and-restore).
+Install Restic 0.20.0 from the [pinned artifact manifest](../config/artifacts.json) at
+`/usr/local/bin/restic`. Use a separate SFTP server and the [pinned SSH transport](../docs/operations/README.md#independent-backup-and-restore).
+The root-owned mode-0600 repository file contains a single `sftp:ALIAS:/repository/path`
+line. Keep its Restic password as a protected credential and initialize the encrypted
+repository independently.
 
-The VM toolkit's Ansible deployment and recovery jobs target Rocky guests. The Podman profile uses the native FreeIPA interface and volume lifecycle.
+In a maintenance window, stop Directory and capture the entire volume. Restart the
+source after the backup operation. Store the reported full snapshot ID and CA
+fingerprint with the deployment manifest in independent recovery storage.
+
+```sh
+sudo systemctl stop directory-ipa.service
+sudo python3.12 bin/container-recovery backup --config local/container.toml \
+  --repository-file /etc/directory/container-repository \
+  --password-file /run/credentials/directory/container-backup-password
+sudo systemctl start directory-ipa.service
+```
+
+For recovery, prepare a fenced Linux host with the same architecture, image pin,
+container address, FQDN and subordinate UID and GID allocations. Fence the original
+provider. The replacement needs an empty Podman storage slot for `directory-ipa-data`.
+Repeat the original FQDN to acknowledge the fenced restore target.
+
+```sh
+sudo python3.12 bin/container-recovery restore --config local/container.toml \
+  --repository-file /etc/directory/container-repository \
+  --password-file /run/credentials/directory/container-backup-password \
+  --snapshot FULL_SNAPSHOT_ID --ca-sha256 TRUSTED_CA_SHA256 \
+  --confirm-fenced-host ipa01.ipa.lab.test
+```
+
+Restore verifies the encrypted snapshot contents, the IPA identity, CA fingerprint and
+ownership before it places the recovered volume. The existing volume is protected from
+replacement. Use the steady-state Quadlet to start the recovered realm. Verify the
+original CA, authoritative DNS, Kerberos authentication and certificate issuance
+before allowing clients to reconnect.
+
+The [native Rocky VM toolkit](README.md) has its own recovery procedure.

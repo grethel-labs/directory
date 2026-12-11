@@ -95,13 +95,17 @@ def settings(path):
     return conf
 
 
-def quadlet(conf, bootstrap=False):
+def image_reference():
     machine = {"arm64": "aarch64", "amd64": "x86_64"}.get(
         platform.machine(), platform.machine()
     )
     if machine not in IMAGES:
         raise InvalidConfig
-    image = f"{IMAGE}@sha256:{IMAGES[machine]}"
+    return f"{IMAGE}@sha256:{IMAGES[machine]}"
+
+
+def quadlet(conf, bootstrap=False):
+    image = image_reference()
     address = conf["address"]
     host = conf["hostname"]
     lines = [

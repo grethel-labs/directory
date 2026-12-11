@@ -4,9 +4,7 @@
 
 - Add a dedicated Podman Quadlet profile for the official FreeIPA image, pinned per architecture.
 - Describe the default OpsTend connection, private CA handoff and service certificate lifecycle.
-
-
-## Unreleased
+- Back up stopped FreeIPA container volumes to encrypted off-host Restic storage and verify CA continuity on restore.
 
 - Added strict versioned YAML, deterministic CLI plans and Ansible operations for private FreeIPA.
 - Pinned Rocky Linux, FreeIPA RPMs, ansible-freeipa, OpenTofu, the Proxmox provider and Restic.
