@@ -16,7 +16,7 @@ Directory is the Grethel Labs service for Linux users and groups, host enrollmen
 | Certificates | FreeIPA's CA issues service certificates. Enrolled hosts can use certmonger for renewal. Operators can review and revoke certificates through FreeIPA. |
 | Recovery | Dedicated management access, encrypted off-host backups and an isolated restore to the original realm and CA. |
 
-**Status.** The Rocky VM toolkit has qualified profiles in the [support matrix](docs/support-matrix.md). The [Podman profile](deploy/container.md) uses the upstream FreeIPA image. See the [acceptance record](docs/acceptance.md) for what has run.
+**Status.** The [Podman profile](deploy/container.md) passed installation, administration, certificate renewal and encrypted volume recovery on Rocky Linux 9.9 aarch64. The [support matrix](docs/support-matrix.md) and [acceptance record](docs/acceptance.md) cover the remaining container and VM profiles.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/fleet-dark.svg">
