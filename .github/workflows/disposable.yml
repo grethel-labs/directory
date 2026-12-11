@@ -1,0 +1,101 @@
+name: Disposable directory acceptance
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: vars.DIRECTORY_DISPOSABLE_RUNNER == 'enabled'
+    runs-on: [self-hosted, directory-disposable]
+    timeout-minutes: 55
+    env:
+      ANSIBLE_CONFIG: ansible/ansible.cfg
+      ANSIBLE_COLLECTIONS_PATH: .ansible/collections
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Bootstrap pinned controller and collection
+        run: |
+          python3.12 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install --require-hashes -r requirements.txt
+          mkdir -p local
+          bin/fetch-artifact freeipa-collection local/freeipa.tar.gz
+          ansible-galaxy collection install --no-deps -p .ansible/collections local/freeipa.tar.gz
+      - name: Exercise the isolated server
+        run: |
+          . .venv/bin/activate
+          fixture=/run/directory-acceptance
+          test -f "$fixture/disposable"
+          PYTHONPATH=src python3 -c 'import sys; from pathlib import Path; from directory.cli import load; sys.exit(0 if load(Path(sys.argv[1])).get("environment") == "drill" else 1)' "$fixture/directory.yaml"
+          bin/service apply --config "$fixture/directory.yaml" --format json
+          bin/service apply --config "$fixture/directory.yaml" --format json
+          bin/service health --config "$fixture/directory.yaml" --format json
+          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/server.yml -e '{"acceptance_require_identity_source":true}'
+          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/account-lifecycle.yml
+          ansible-playbook -i "$fixture/ansible-inventory.json" tests/integration/renewal-timer.yml
+          bin/service backup --config "$fixture/directory.yaml" --format json > "$RUNNER_TEMP/directory-backup.json"
+          cat "$RUNNER_TEMP/directory-backup.json"
+      - name: Check an enrolled disposable client when provided
+        run: |
+          . .venv/bin/activate
+          fixture=/run/directory-acceptance
+          if test -f "$fixture/routed-client-target"; then
+            test -f "$fixture/client-inventory.json"
+            target=$(cat "$fixture/routed-client-target")
+            PYTHONPATH=src python3 - "$fixture/directory.yaml" "$target" <<'PY'
+          import ipaddress
+          import sys
+          from pathlib import Path
+
+          from directory.cli import load
+
+          config = load(Path(sys.argv[1]))
+          client = next((guest for guest in config['clients'] if guest['fqdn'] == sys.argv[2]), None)
+          if not client or ipaddress.ip_address(client['address']) in ipaddress.ip_network(config['server']['subnet']):
+              sys.exit('The routed fixture requires a declared client outside the IPA server subnet.')
+          PY
+            ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml --tags fresh-enrollment -e "acceptance_routed_target=$target"
+            bin/service enroll --config "$fixture/directory.yaml" --target "$target" --format json
+            bin/service enroll --config "$fixture/directory.yaml" --target "$target" --format json
+            ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml -e "acceptance_routed_target=$target"
+          elif test -f "$fixture/client-inventory.json"; then
+            ansible-playbook -i "$fixture/client-inventory.json" tests/integration/client.yml
+          fi
+      - name: Restore the captured snapshot to an independently fenced guest
+        run: |
+          . .venv/bin/activate
+          fixture=/run/directory-acceptance
+          if ! test -f "$fixture/restore.yaml"; then
+            exit 0
+          fi
+          test -f "$fixture/restore-fenced"
+          PYTHONPATH=src python3 - "$fixture" "$RUNNER_TEMP/directory-backup.json" <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          from directory.cli import load
+
+          fixture, receipt = map(Path, sys.argv[1:])
+          source = load(fixture / 'directory.yaml')
+          target = load(fixture / 'restore.yaml')
+          backup = json.loads(receipt.read_text(encoding='utf-8'))
+          snapshot_id = backup.get('snapshot_id', '')
+          if backup.get('result') != 'ok' or not re.fullmatch(r'[0-9a-f]{64}', snapshot_id):
+              sys.exit('The fixture did not capture a full backup snapshot.')
+          origin, replacement = source['server'], target['server']
+          if any(origin[key] != replacement[key] for key in ('fqdn', 'address', 'profile')):
+              sys.exit('The restore guest must have the same IPA identity as the source.')
+          origin_ssh = (origin.get('ssh_address', origin['address']), origin['ssh_port'])
+          replacement_ssh = (replacement.get('ssh_address', replacement['address']), replacement['ssh_port'])
+          if origin_ssh == replacement_ssh or target['environment'] != 'drill':
+              sys.exit('The restore fixture requires a different pinned management endpoint and drill mode.')
+          target['backup']['snapshot'] = snapshot_id
+          with tempfile.TemporaryDirectory(prefix='directory-recovery-') as stage:
+              config = Path(stage) / 'restore.json'
+              config.write_text(json.dumps(target), encoding='utf-8')
+              config.chmod(0o600)
+              subprocess.run(['tests/recovery/verify-restore.sh', str(config), replacement['fqdn']], check=True)
+          PY

@@ -1,116 +1,43 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
-    <img src="assets/brand/logo-light.svg" alt="directory by Grethel Labs" width="330">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.svg">
+    <img src="assets/branding/logo-light.svg" alt="Directory by Grethel Labs" width="330">
   </picture>
 </p>
 
-<p align="center"><b>Linux identities, internal DNS and private certificates for a fleet run by OpsTend, with FreeIPA.</b></p>
+# Directory
 
-FreeIPA provides identities, DNS and private certificates on the local network. It is
-not the login service for web applications; that is the purpose of
-[identity](https://github.com/grethel-labs/identity). This repository is the place for the
-configuration, the [OpsTend](https://github.com/grethel-labs/opstend) adapter and the tests
-of that service. Today it holds a scaffold of the service contract.
+Directory is the Grethel Labs service for Linux users and groups, host enrollment, private DNS and private certificates. It packages upstream FreeIPA and keeps the directory, Kerberos realm, DNS and CA on a private management network.
 
-**Status: scaffold.** Nothing is deployed by this repository. No service and no OpsTend
-adapter exist; no upstream software is bundled or pinned.
+| Feature | How it works |
+| --- | --- |
+| People and access | FreeIPA accounts and groups with host-based access controls and scoped sudo. A restricted LDAPS account can supply users and groups to authentik. |
+| Hosts and DNS | FreeIPA enrollment with a pinned CA and a host-specific keytab. FreeIPA serves private forward and reverse DNS. |
+| Certificates | FreeIPA's CA issues service certificates. Enrolled hosts can use certmonger for renewal. Operators can review and revoke certificates through FreeIPA. |
+| Recovery | Dedicated management access, encrypted off-host backups and an isolated restore to the original realm and CA. |
 
-[Service contract](docs/contract.md) · [OpsTend integration](integration/opstend/README.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
-
-## What it is for
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/purpose-dark.svg">
-  <img src="docs/diagrams/purpose-light.svg" alt="FreeIPA provides Linux identities, internal DNS and private certificates; authentik takes users and groups from it and workstation VMs sign in with it. None of it is implemented here.">
-</picture>
-
-This repository contains no FreeIPA configuration, no enrollment and no DNS zone.
-
-## What exists
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/repository-dark.svg">
-  <img src="docs/diagrams/repository-light.svg" alt="bin/service reads examples/config.json, which config/schema.json describes; the tests run every operation; integration/opstend has no adapter">
-</picture>
-
-## In an OpsTend fleet
-
-OpsTend calls this the **certificates** slot (*Certificates and DNS*). Today OpsTend
-fills it with its own certificate authority, for its nodes only and without DNS. This
-repository has no adapter, so it changes nothing there.
+**Status.** The [Podman profile](deploy/container.md) passed installation, administration, certificate renewal and encrypted volume recovery on Rocky Linux 9.9 aarch64. The [support matrix](docs/support-matrix.md) and [acceptance record](docs/acceptance.md) cover the remaining container and VM profiles.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/fleet-dark.svg">
-  <img src="docs/diagrams/fleet-light.svg" alt="OpsTend's own authority, for its nodes only and without DNS, fills the certificates slot; this repository is not connected to it">
+  <img src="docs/diagrams/fleet-light.svg" alt="OpsTend connects over pinned HTTPS to FreeIPA on a dedicated Linux host. Enrolled clients use private DNS, Kerberos, LDAP and certificates.">
 </picture>
 
-## Run it
+## Deploy
 
-**With OpsTend:** not possible; there is no adapter.
+- [Podman container](deploy/container.md) on a dedicated Linux host, with a private static address and persistent data.
+- [Rocky Linux VM](deploy/README.md) with declarative policy, client enrollment and encrypted recovery.
+- [OpsTend integration](integration/opstend/README.md) and [certificate operations](docs/operations/README.md#ca-and-service-certificates).
 
-**By hand** (Python 3.10+, no dependencies, no network access):
-
-```sh
-./bin/service validate --config examples/config.json --format json
-./bin/service status --config examples/config.json --format json
-```
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/service-contract-dark.svg">
-  <img src="docs/diagrams/service-contract-light.svg" alt="validate and status answer with exit code 0, every other operation with not_implemented and exit code 3, an invalid configuration with exit code 2">
-</picture>
-
-| Operation | Result | Exit code |
-| --- | --- | --- |
-| `validate` | `valid` – the example configuration only | 0 |
-| `status` | `scaffold` – observes no deployment | 0 |
-| `plan`, `apply`, `health`, `backup`, `restore`, `upgrade`, `destroy` | `not_implemented` | 3 |
-| any, with a missing or different configuration | `invalid_config` | 2 |
-
-The only accepted configuration is the [example](examples/config.json)
-(`{"service": "directory", "environment": "example"}`, described by
-[config/schema.json](config/schema.json)); it holds no secrets.
-
-## Security
-
-- `bin/service` reads one local file, opens no connection and prints no configuration
-  content.
-- Rules for this repository ([AGENTS.md](AGENTS.md)): secrets only from protected
-  references at runtime, never in Git, logs, cloud-init, images or IaC state; no service
-  published without explicit approval; certificate verification is never switched off as
-  a normal setting.
-- No firewall or network policy is configured by this scaffold. Report vulnerabilities as
-  described in [SECURITY.md](SECURITY.md).
-
-## Tests
-
-| Check | What it proves |
-| --- | --- |
-| `tests/test_scaffold.py` | the service contract and its exit codes |
-| `tests/test_diagrams.py` | the diagrams match their sources |
+For offline validation of the VM manifest or the container configuration, set up Python 3.12 or newer:
 
 ```sh
-python3 -m unittest discover -s tests
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --require-hashes -r requirements.txt
+bin/service plan --config examples/config.yaml --format json
+bin/container render --config examples/container.toml
+python -m unittest discover -s tests
 ```
 
-CI runs it on every push and pull request.
-
-## Diagrams
-
-PlantUML in [`docs/diagrams/`](docs/diagrams/), drawn with
-[excaliplant](https://github.com/grethel-labs/excaliplant) in the Grethel Labs light and
-dark themes. After changing a source, run `scripts/render-diagrams.sh` (Node.js 20+) and
-commit the result.
-
-## Related
-
-[identity](https://github.com/grethel-labs/identity) · [workstation](https://github.com/grethel-labs/workstation) · [OpsTend](https://github.com/grethel-labs/opstend). No integration with them is implemented here.
-
-## License
-
-Own code: [Apache-2.0](LICENSE) ([decision](docs/adr/0001-license.md)); upstream licences
-and brand rights stay separate. Logo: [docs/branding.md](docs/branding.md).
-
-> **AI assistance notice:** created with substantial AI assistance. Review it before
-> relying on it; it is not production-ready.
+[Service contract](docs/contract.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [License](LICENSE)

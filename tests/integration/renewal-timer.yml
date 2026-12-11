@@ -1,0 +1,46 @@
+---
+- name: Exercise automatic certificate renewal on one disposable FreeIPA server
+  hosts: ipa_server
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Require a single explicit drill server
+      ansible.builtin.assert:
+        that:
+          - directory.environment == 'drill'
+          - ansible_play_hosts_all | length == 1
+          - inventory_hostname == directory.server.fqdn
+
+    - name: Run the lifecycle probe with an isolated administrator cache
+      block:
+        - name: Create a private runtime directory
+          ansible.builtin.tempfile:
+            state: directory
+            path: /run
+            prefix: directory-renewal-drill-
+          register: renewal_drill
+
+        - name: Authenticate the fixture administrator
+          ansible.builtin.command:
+            argv: [kinit, "admin@{{ directory.realm }}"]
+            stdin: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+          environment:
+            KRB5CCNAME: "FILE:{{ renewal_drill.path }}/admin"
+          no_log: true
+          changed_when: false
+
+        - name: Verify native timer-triggered renewal
+          ansible.builtin.script:
+            cmd: >-
+              renewal-timer.sh {{ renewal_drill.path | quote }}
+              {{ directory.server.fqdn | quote }}
+          environment:
+            KRB5CCNAME: "FILE:{{ renewal_drill.path }}/admin"
+            LC_ALL: C
+          changed_when: false
+      always:
+        - name: Remove temporary credentials and certificates
+          ansible.builtin.file:
+            path: "{{ renewal_drill.path }}"
+            state: absent
+          when: renewal_drill.path is defined

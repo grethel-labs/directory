@@ -1,0 +1,44 @@
+schemaVersion: directory/v1alpha1
+service: directory
+environment: example
+domain: ipa.lab.test
+realm: IPA.LAB.TEST
+server:
+  profile: rocky-9.9
+  fqdn: ipa01.ipa.lab.test
+  address: 10.20.30.10
+  subnet: 10.20.30.0/24
+  reverse_zone: 30.20.10.in-addr.arpa.
+  ssh_user: rocky
+  ssh_port: 22
+  forwarders: [10.20.30.1]
+  time_servers: [10.20.30.1]
+ssh_known_hosts: /etc/directory/ssh_known_hosts
+ssh_identity_public_key: /etc/directory/provisioning.pub
+secrets:
+  directory_manager: /run/credentials/directory/directory-manager
+  ipa_admin: /run/credentials/directory/ipa-admin
+  ldaps_bind: /run/credentials/directory/ldaps-bind
+clients:
+  - fqdn: workstation01.ipa.lab.test
+    address: 10.20.30.21
+    profile: fedora-44
+    desktop_pam_service: lightdm
+    ssh_user: ops
+    ssh_port: 22
+    enrollment_keytab: /run/credentials/directory/workstation01.keytab
+policy:
+  users:
+    - name: example-user
+      first: Example
+      last: User
+      mail: example-user@example.test
+      enabled: true
+  login_members: [example-user]
+  web_members: [example-user]
+  sudo_members: []
+  web_application_groups:
+    - name: identity-netbird
+      members: []
+    - name: identity-wiki
+      members: [example-user]

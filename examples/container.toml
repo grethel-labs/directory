@@ -1,0 +1,6 @@
+domain = "ipa.lab.test"
+hostname = "ipa01.ipa.lab.test"
+address = "10.20.30.10"
+subnet = "10.20.30.0/24"
+forwarders = ["10.20.20.53"]
+client_networks = ["10.20.20.0/24"]

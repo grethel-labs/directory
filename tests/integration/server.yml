@@ -1,0 +1,259 @@
+---
+- name: Exercise the disposable server authorization boundary
+  hosts: ipa_server
+  gather_facts: false
+  become: true
+  vars:
+    bind_dn: "uid=authentik-sync,cn=sysaccounts,cn=etc,{{ base_dn }}"
+    base_dn: "{{ 'dc=' ~ directory.domain.split('.') | join(',dc=') }}"
+    allowed_user: "{{ directory.policy.users | selectattr('name', 'equalto', acceptance_allowed) | first }}"
+  environment:
+    LDAPTLS_CACERT: /etc/ipa/ca.crt
+    LDAPTLS_REQCERT: demand
+    LDAPTLS_REQSAN: demand
+  tasks:
+    - name: Require explicit synthetic fixture identifiers
+      ansible.builtin.assert:
+        that:
+          - directory.environment == 'drill'
+          - directory.secrets.ldaps_bind is defined
+          - acceptance_allowed in directory.policy.login_members
+          - acceptance_allowed in directory.policy.web_members
+          - acceptance_denied not in directory.policy.login_members
+          - acceptance_denied not in directory.policy.web_members
+          - acceptance_client in directory.clients | map(attribute='fqdn')
+          - not (acceptance_require_identity_source | default(false) | bool) or allowed_user.mail is defined
+
+    - name: Test positive and negative access with temporary credentials
+      no_log: true
+      block:
+        - name: Allocate temporary runtime storage
+          ansible.builtin.tempfile:
+            path: /run
+            state: directory
+            prefix: directory-acceptance-
+          register: temporary
+
+        - name: Obtain an administrator ticket for read-only policy tests
+          ansible.builtin.command:
+            argv: [kinit, "admin@{{ directory.realm }}"]
+            stdin: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+          environment:
+            KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+          changed_when: false
+
+        - name: Check allowed and denied HBAC decisions
+          ansible.builtin.command:
+            argv: [ipa, hbactest, "--user={{ item.name }}", "--host={{ acceptance_client }}", --service=sshd]
+          environment:
+            KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+          register: hbac_decision
+          changed_when: false
+          failed_when: >-
+            hbac_decision.rc not in [0, 1] or ('Access granted: ' ~ item.result) not in hbac_decision.stdout
+          loop:
+            - {name: "{{ acceptance_allowed }}", result: "True"}
+            - {name: "{{ acceptance_denied }}", result: "False"}
+
+        - name: Stage the synchronization password in private runtime storage
+          ansible.builtin.copy:
+            content: "{{ lookup('ansible.builtin.file', directory.secrets.ldaps_bind) }}"
+            dest: "{{ temporary.path }}/bind"
+            mode: '0600'
+
+        - name: Confirm the bind can read the entitled user over verified TLS
+          ansible.builtin.command:
+            argv:
+              - ldapsearch
+              - -LLL
+              - -x
+              - -H
+              - "ldaps://{{ directory.server.fqdn }}"
+              - -D
+              - "{{ bind_dn }}"
+              - -y
+              - "{{ temporary.path }}/bind"
+              - -b
+              - "cn=users,cn=accounts,{{ base_dn }}"
+              - "(&(uid={{ acceptance_allowed }})(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ base_dn }})(!(nsAccountLock=TRUE)))"
+              - uid
+              - ipaUniqueID
+              - homeDirectory
+              - uidNumber
+          register: bind_read
+          changed_when: false
+          failed_when: >-
+            bind_read.rc != 0 or ('uid: ' ~ acceptance_allowed) not in bind_read.stdout_lines or
+            bind_read.stdout_lines | select('match', '(?i)^ipaUniqueID: ') | list | length != 1 or
+            bind_read.stdout_lines | select('match', '(?i)^(homeDirectory|uidNumber):') | list | length > 0
+
+        - name: Confirm the entitled user matches the installed Identity source filter
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                   -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                   -b, "cn=users,cn=accounts,{{ base_dn }}",
+                   "(&(objectClass=posixAccount)(ipaUniqueID=*)(uid={{ acceptance_allowed }})(cn=*)(mail=*)(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ base_dn }}))",
+                   uid, cn, ipaUniqueID, mail]
+          register: identity_user_read
+          changed_when: false
+          failed_when: >-
+            identity_user_read.rc != 0 or ('uid: ' ~ acceptance_allowed) not in identity_user_read.stdout_lines or
+            ('mail: ' ~ allowed_user.mail) not in identity_user_read.stdout_lines
+          when: allowed_user.mail is defined
+
+        - name: Confirm the bind can read the synchronization group
+          ansible.builtin.command:
+            argv:
+              - ldapsearch
+              - -LLL
+              - -x
+              - -H
+              - "ldaps://{{ directory.server.fqdn }}"
+              - -D
+              - "{{ bind_dn }}"
+              - -y
+              - "{{ temporary.path }}/bind"
+              - -b
+              - "cn=groups,cn=accounts,{{ base_dn }}"
+              - "(cn=directory-web)"
+              - member
+          register: group_read
+          changed_when: false
+          failed_when: >-
+            group_read.rc != 0 or
+            ('member: uid=' ~ acceptance_allowed ~ ',cn=users,cn=accounts,' ~ base_dn)
+            not in group_read.stdout_lines or
+            ('member: uid=' ~ acceptance_denied ~ ',cn=users,cn=accounts,' ~ base_dn)
+            in group_read.stdout_lines
+
+        - name: Confirm configured application groups expose only their declared members
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                   -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                   -b, "cn=groups,cn=accounts,{{ base_dn }}",
+                   "(&(objectClass=groupOfNames)(ipaUniqueID=*)(cn={{ item.name }}))", cn, ipaUniqueID, member]
+          vars:
+            observed_members: >-
+              {{ application_group_read.stdout_lines | select('match', '^member: ') | map('split', ',')
+                 | map('first') | map('replace', 'member: uid=', '') | sort }}
+          register: application_group_read
+          changed_when: false
+          failed_when: >-
+            application_group_read.rc != 0 or ('cn: ' ~ item.name) not in application_group_read.stdout_lines or
+            application_group_read.stdout_lines | select('match', '(?i)^ipaUniqueID: ') | list | length != 1 or
+            observed_members != (item.members | sort)
+          loop: "{{ directory.policy.web_application_groups | default([]) }}"
+
+        - name: Confirm the bind cannot read unentitled users or the admins group
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                   -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                   -b, "{{ item.base }},cn=accounts,{{ base_dn }}", "{{ item.filter }}", uid, cn, member]
+          register: unrelated_entry
+          changed_when: false
+          failed_when: unrelated_entry.rc != 0 or unrelated_entry.stdout | trim | length > 0
+          loop:
+            - {base: cn=users, filter: "(|(uid={{ acceptance_denied }})(uid=admin))"}
+            - {base: cn=groups, filter: "(cn=admins)"}
+
+        - name: Check that withdrawing the entitlement removes the user's directory view
+          block:
+            - name: Withdraw the synthetic user's web entitlement
+              ansible.builtin.command:
+                argv: [ipa, group-remove-member, directory-web, "--users={{ acceptance_allowed }}"]
+              environment:
+                KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+              register: web_entitlement_removed
+
+            - name: Require the bind to lose visibility after membership removal
+              ansible.builtin.command:
+                argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}",
+                       -D, "{{ bind_dn }}", -y, "{{ temporary.path }}/bind",
+                       -b, "cn=users,cn=accounts,{{ base_dn }}", "(uid={{ acceptance_allowed }})", uid]
+              register: withdrawn_user
+              changed_when: false
+              failed_when: withdrawn_user.rc != 0 or withdrawn_user.stdout | trim | length > 0
+          always:
+            - name: Restore the synthetic user's web entitlement
+              ansible.builtin.command:
+                argv: [ipa, group-add-member, directory-web, "--users={{ acceptance_allowed }}"]
+              environment:
+                KRB5CCNAME: "FILE:{{ temporary.path }}/krb5cc"
+              when: web_entitlement_removed is changed
+
+        - name: Confirm an unexpected certificate name is rejected
+          ansible.builtin.command:
+            argv: [ldapsearch, -LLL, -x, -H, ldaps://127.0.0.1, -b, "", -s, base, "(objectClass=*)", namingContexts]
+          register: wrong_name
+          changed_when: false
+          failed_when: wrong_name.rc == 0
+
+        - name: Require an insufficient-access error on a synthetic account write
+          ansible.builtin.command:
+            argv:
+              - ldapmodify
+              - -x
+              - -H
+              - "ldaps://{{ directory.server.fqdn }}"
+              - -D
+              - "{{ bind_dn }}"
+              - -y
+              - "{{ temporary.path }}/bind"
+            stdin: |
+              dn: uid={{ acceptance_allowed }},cn=users,cn=accounts,{{ base_dn }}
+              changetype: modify
+              replace: description
+              description: disposable authorization probe
+          register: bind_write
+          changed_when: false
+          failed_when: bind_write.rc != 50
+
+        - name: Generate a synthetic service request
+          ansible.builtin.command:
+            argv: [openssl, req, -new, -newkey, 'rsa:2048', -nodes, -keyout,
+                   "{{ temporary.path }}/tls.key", -out, "{{ temporary.path }}/tls.csr",
+                   -subj, "/CN={{ acceptance_client }}",
+                   -addext, "subjectAltName=DNS:{{ acceptance_client }}"]
+
+        - name: Issue two certified generations for the synthetic service
+          freeipa.ansible_freeipa.ipacert:
+            ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+            csr_file: "{{ temporary.path }}/tls.csr"
+            principal: "HTTP/{{ acceptance_client }}"
+            add: true
+            state: requested
+          register: cert_generations
+          loop: [original, replacement]
+
+        - name: Require a distinct replacement certificate
+          ansible.builtin.assert:
+            that:
+              - cert_generations.results[0].certificate.serial_number != cert_generations.results[1].certificate.serial_number
+
+        - name: Stage the issued leaf for hostname and CA checks
+          ansible.builtin.copy:
+            content: "{{ cert_generations.results[1].certificate.certificate | first }}"
+            dest: "{{ temporary.path }}/tls.crt"
+            mode: '0600'
+
+        - name: Verify the issued hostname and private CA
+          ansible.builtin.command:
+            argv: [openssl, verify, -CAfile, /etc/ipa/ca.crt, -verify_hostname,
+                   "{{ acceptance_client }}", "{{ temporary.path }}/tls.crt"]
+          changed_when: false
+      always:
+        - name: Retire test certificates and clear temporary material
+          block:
+            - name: Revoke certificates issued during the disposable test
+              freeipa.ansible_freeipa.ipacert:
+                ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+                serial_number: "{{ item.certificate.serial_number }}"
+                state: revoked
+                revocation_reason: cessationOfOperation
+              loop: "{{ cert_generations.results | default([]) | selectattr('certificate', 'defined') | list }}"
+          always:
+            - name: Remove temporary authentication material
+              ansible.builtin.file:
+                path: "{{ temporary.path }}"
+                state: absent
+              when: temporary.path is defined

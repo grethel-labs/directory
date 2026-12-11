@@ -1,0 +1,102 @@
+---
+- name: Confirm a disposable client target was selected
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require exactly one client guest in the fixture inventory
+      ansible.builtin.assert:
+        that:
+          - groups.ipa_client | default([]) | length == 1
+      tags: [always]
+
+- name: Check client identity and PAM authorization after an actual reboot
+  hosts: ipa_client
+  gather_facts: false
+  become: true
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Require a disposable fixture and named synthetic users
+      ansible.builtin.assert:
+        that:
+          - directory.environment == 'drill'
+          - acceptance_allowed in directory.policy.login_members
+          - acceptance_denied not in directory.policy.login_members
+          - acceptance_allowed != acceptance_denied
+          - inventory_hostname == client.fqdn
+          - acceptance_routed_target is not defined or client.fqdn == acceptance_routed_target
+      tags: [always]
+
+    - name: Require a fresh routed client before the first enrollment
+      ansible.builtin.stat:
+        path: /etc/ipa/default.conf
+        follow: false
+      register: existing_client
+      failed_when: existing_client.stat.exists
+      tags: [never, fresh-enrollment]
+
+    - name: Prove independent management access through reboot
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+
+    - name: Verify the routed client path and DNS after reboot
+      when: acceptance_routed_target is defined
+      block:
+        - name: Inspect the guest route to the private IPA address
+          ansible.builtin.command:
+            argv: [ip, -j, route, get, "{{ directory.server.address }}"]
+          changed_when: false
+          register: directory_route
+
+        - name: Require a routed hop from the enrolled client address
+          ansible.builtin.assert:
+            that:
+              - route.dst == directory.server.address
+              - route.prefsrc == client.address
+              - route.gateway is defined
+          vars:
+            route: "{{ directory_route.stdout | from_json | first }}"
+
+        - name: Confirm the client resolver returns the routed forward and reverse records
+          ansible.builtin.command:
+            argv: "{{ ['dig', '+short', '+time=3', '+tries=1'] + item.query }}"
+          changed_when: false
+          register: routed_dns
+          failed_when: routed_dns.rc != 0 or routed_dns.stdout_lines != [item.expected]
+          loop:
+            - {query: ["{{ client.fqdn }}", A], expected: "{{ client.address }}"}
+            - {query: [-x, "{{ client.address }}"], expected: "{{ client.fqdn }}."}
+
+    - name: Check the protected host keytab
+      ansible.builtin.stat:
+        path: /etc/krb5.keytab
+        follow: false
+      register: enrollment_keytab
+      failed_when: >-
+        not enrollment_keytab.stat.isreg | default(false) or
+        enrollment_keytab.stat.uid != 0 or enrollment_keytab.stat.mode != '0600'
+
+    - name: Obtain a host Kerberos TGT and service ticket after reboot
+      ansible.builtin.import_tasks: ../../ansible/playbooks/kerberos-probe.yml
+      vars:
+        probe_host: "{{ client.fqdn }}"
+
+    - name: Require the permitted subject to resolve through IPA-backed NSS
+      ansible.builtin.command:
+        argv: [getent, -s, sss, passwd, "{{ acceptance_allowed }}"]
+      changed_when: false
+
+    - name: Check the expected PAM account-policy outcomes via SSSD
+      ansible.builtin.command:
+        argv: [sssctl, user-checks, -a, acct, -s, "{{ item.service }}", "{{ item.user }}"]
+      register: pam_probe
+      changed_when: false
+      loop:
+        - user: "{{ acceptance_allowed }}"
+          service: "{{ client.desktop_pam_service | default('sshd') }}"
+          expected: 'pam_acct_mgmt: Success'
+        - user: "{{ acceptance_denied }}"
+          service: "{{ client.desktop_pam_service | default('sshd') }}"
+          expected: 'pam_acct_mgmt: Permission denied'
+      failed_when: >-
+        item.expected not in (pam_probe.stdout_lines + pam_probe.stderr_lines)

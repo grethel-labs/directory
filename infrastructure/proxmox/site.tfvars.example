@@ -1,0 +1,26 @@
+endpoint            = "https://pve.lab.test:8006/"
+fqdn                = "ipa01.ipa.lab.test"
+node                = "pve"
+datastore           = "local-lvm"
+vm_id               = 210
+template_id         = 9009
+private_bridge      = "vmbr1"
+address_cidr        = "10.20.30.10/24"
+gateway             = "10.20.30.1"
+bootstrap_dns       = ["10.20.30.1"]
+ssh_user            = "rocky"
+ssh_public_key_file = "/etc/directory/provisioning.pub"
+sources = {
+  management = ["10.20.30.5/32"]
+  ipa_client = ["10.20.30.21/32"]
+  ldaps      = ["10.20.30.11/32"]
+  dns        = ["10.20.30.1/32"]
+}
+
+vm_resources = {
+  cores          = 2
+  memory_mib     = 4096
+  disk_gib       = 40
+  boot_interface = "scsi0"
+  discard        = "off"
+}

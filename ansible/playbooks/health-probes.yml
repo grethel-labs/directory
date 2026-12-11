@@ -1,0 +1,43 @@
+---
+- name: Require all configured IPA services to run
+  ansible.builtin.command: ipactl status
+  changed_when: false
+
+- name: Verify time synchronization for Kerberos
+  ansible.builtin.command: chronyc waitsync 3 0.5
+  changed_when: false
+
+- name: Probe forward and reverse DNS and Kerberos discovery
+  ansible.builtin.command:
+    argv: "{{ ['dig', '@' ~ directory.server.address, '+short'] + item.query }}"
+  changed_when: false
+  register: dns_probe
+  failed_when: dns_probe.rc != 0 or dns_probe.stdout_lines | select('match', item.expected) | list | length == 0
+  loop:
+    - {query: ["{{ directory.server.fqdn }}", A], expected: "^{{ directory.server.address | regex_escape }}$"}
+    - {query: [-x, "{{ directory.server.address }}"], expected: "^{{ directory.server.fqdn | regex_escape }}[.]$"}
+    - {query: ["_kerberos._udp.{{ directory.domain }}", SRV], expected: "^[0-9]+ [0-9]+ 88 {{ directory.server.fqdn | regex_escape }}[.]$"}
+
+- name: Verify the IPA server host principal
+  ansible.builtin.import_tasks: kerberos-probe.yml
+  vars:
+    probe_host: "{{ directory.server.fqdn }}"
+
+- name: Require verified LDAPS and check the naming context
+  ansible.builtin.command:
+    argv: [ldapsearch, -LLL, -x, -H, "ldaps://{{ directory.server.fqdn }}", -b, "", -s, base,
+           "(objectClass=*)", namingContexts]
+  environment:
+    LDAPTLS_CACERT: /etc/ipa/ca.crt
+    LDAPTLS_REQCERT: demand
+    LDAPTLS_REQSAN: demand
+  register: directory_root
+  changed_when: false
+  failed_when: >-
+    directory_root.rc != 0 or ('namingContexts: dc=' ~ directory.domain.split('.') | join(',dc='))
+    not in directory_root.stdout_lines
+
+- name: Verify private CA and API certificates
+  ansible.builtin.import_role:
+    name: ca
+    tasks_from: probe

@@ -1,0 +1,54 @@
+{
+  "fedora-amd64": {
+    "sha256": "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f",
+    "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2"
+  },
+  "fedora-arm64": {
+    "sha256": "55c60a3b80d3616a08705afd0459e75fe9f03c54aba7a46e4002a41a72fa0d5b",
+    "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/aarch64/images/Fedora-Cloud-Base-Generic-44-1.7.aarch64.qcow2"
+  },
+  "freeipa-collection": {
+    "sha256": "e599b881eb2668fa30e368474fc8769e2904d01485a749c8327f76864b941e5f",
+    "url": "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts/freeipa-ansible_freeipa-1.17.0.tar.gz"
+  },
+  "proxmox-ve-iso": {
+    "sha256": "a09facb34d2fcc9f5d169a85b55b008784792ac4d6e25901397854251ed0a8de",
+    "url": "https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso"
+  },
+  "restic-linux-amd64": {
+    "sha256": "0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7",
+    "url": "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2"
+  },
+  "restic-linux-arm64": {
+    "sha256": "1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef",
+    "url": "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_arm64.bz2"
+  },
+  "rocky-amd64": {
+    "sha256": "4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e",
+    "url": "https://download.rockylinux.org/pub/rocky/9.9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2"
+  },
+  "rocky-arm64": {
+    "sha256": "5fe11a8bb45c1e7e8b51f4dd9bb21c7b79aef29dffcfa61b52b9a82ac1cd1c38",
+    "url": "https://download.rockylinux.org/pub/rocky/9.9/images/aarch64/Rocky-9-GenericCloud-Base-9.9-20261112.0.aarch64.qcow2"
+  },
+  "tofu-darwin-arm64": {
+    "sha256": "fa2f3380ed2f1735bb0527a6ee431d8656e8d301e09a969cfc6c5f2885a7b190",
+    "url": "https://github.com/opentofu/opentofu/releases/download/v1.13.10/tofu_1.13.10_darwin_arm64.zip"
+  },
+  "tofu-linux-amd64": {
+    "sha256": "c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f",
+    "url": "https://github.com/opentofu/opentofu/releases/download/v1.13.10/tofu_1.13.10_linux_amd64.zip"
+  },
+  "tofu-linux-arm64": {
+    "sha256": "e8febf96590c59f40bda6a3ea152847eebea8ec5efe7a39ba1d53a979e230cb3",
+    "url": "https://github.com/opentofu/opentofu/releases/download/v1.13.10/tofu_1.13.10_linux_arm64.zip"
+  },
+  "ubuntu-amd64": {
+    "sha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+    "url": "https://cloud-images.ubuntu.com/noble/20261017/noble-server-cloudimg-amd64.img"
+  },
+  "ubuntu-arm64": {
+    "sha256": "50e24e1fb79e89116e939d90aa7738f7af48c442fa1bc2510131e0b39c50348e",
+    "url": "https://cloud-images.ubuntu.com/noble/20261017/noble-server-cloudimg-arm64.img"
+  }
+}

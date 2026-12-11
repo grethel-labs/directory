@@ -1,6 +1,6 @@
 # Branding
 
-The files in [`assets/brand/`](../assets/brand/) are the marks of this service. They belong
+The files in [`assets/branding/`](../assets/branding/) are the marks of this service. They belong
 to one family with the other Grethel Labs services and with
 [OpsTend](https://github.com/grethel-labs/opstend). Every mark of the family follows the same
 rules:

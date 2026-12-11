@@ -1,0 +1,63 @@
+---
+- name: Check dedicated server profile and network identity
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Rocky'
+      - ansible_facts.distribution_version == '9.9'
+      - ansible_facts.architecture in ['x86_64', 'aarch64']
+      - ansible_facts.hostname == directory.server.fqdn.split('.')[0]
+      - directory.server.address in ansible_facts.all_ipv4_addresses
+      - ansible_facts.selinux.status == 'enabled'
+      - ansible_facts.selinux.mode == 'enforcing'
+- name: Detect a preexisting server package on a different release
+  ansible.builtin.command:
+    argv: [rpm, -q, ipa-server, --queryformat, '%{VERSION}-%{RELEASE}']
+  register: prior_ipa_release
+  changed_when: false
+  failed_when: prior_ipa_release.rc not in [0, 1] or (prior_ipa_release.rc == 0 and prior_ipa_release.stdout != directory_ipa_rpm)
+
+- name: Install pinned IPA packages and probe tools
+  ansible.builtin.dnf:
+    name:
+      - "ipa-server-{{ directory_ipa_rpm }}"
+      - "ipa-server-dns-{{ directory_ipa_rpm }}"
+      - "ipa-healthcheck-{{ directory_healthcheck_rpm }}"
+      - "certmonger-{{ directory_certmonger_rpm }}"
+      - bind-utils
+      - chrony
+      - firewalld
+      - openldap-clients
+      - python3-libselinux
+    state: present
+    disable_gpg_check: false
+    install_weak_deps: false
+- name: Configure chrony from the approved time sources
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/chronyd -p -f %s
+  register: directory_chrony_config
+
+- name: Apply the dedicated time configuration
+  ansible.builtin.systemd_service:
+    name: chronyd
+    enabled: true
+    state: "{{ 'restarted' if directory_chrony_config.changed else 'started' }}"
+
+- name: Require a synchronized server clock before Kerberos configuration
+  ansible.builtin.command: chronyc waitsync 30 0.5
+  changed_when: false
+- name: Resolve the primary FQDN before DNS bootstrap
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^[^#]*\s{{ directory.server.fqdn | regex_escape }}(?:\s|$)'
+    line: "{{ directory.server.address }} {{ directory.server.fqdn }} {{ directory.server.fqdn.split('.')[0] }}"
+- name: Check installed package version
+  ansible.builtin.command:
+    argv: [rpm, -q, ipa-server, ipa-server-dns, certmonger, --queryformat, '%{VERSION}-%{RELEASE}\n']
+  register: directory_package_versions
+  changed_when: false
+  failed_when: directory_package_versions.stdout_lines != [directory_ipa_rpm, directory_ipa_rpm, directory_certmonger_rpm]

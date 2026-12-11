@@ -1,12 +1,16 @@
 @startuml
-title The certificates and DNS slot in OpsTend today
-rectangle "OpsTend" {
-  rectangle "slot **certificates**\n(Certificates and DNS)" as slot
-  component "OpsTend's own authority\nfor its nodes only, no DNS" as own
+title Directory in an OpsTend fleet
+rectangle "OpsTend controllers" as ops {
+  component "FreeIPA provider selection" as control
+  component "Independent cluster CA" as own
 }
-rectangle "this repository" as repo {
-  component "scaffold\nno adapter" as here
+rectangle "Dedicated private Linux host" {
+  component "FreeIPA in Podman" as ipa
+  database "Persistent /data" as data
 }
-own --> slot : fills it
-here ..> slot : not connected
+node "Enrolled Linux clients" as clients
+control --> ipa : pinned HTTPS
+ipa --> data : identities, DNS and CA
+clients --> ipa : DNS, Kerberos, LDAP and certificates
+own ..> control : cluster recovery
 @enduml

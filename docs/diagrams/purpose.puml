@@ -1,14 +1,12 @@
 @startuml
-title Purpose – none of this is implemented in this repository
+title Directory by Grethel Labs
 component "FreeIPA" as ipa
-rectangle "Linux identities\nusers, groups, hosts" as ids
-rectangle "Internal DNS" as dns
-rectangle "Private certificates" as certs
-component "authentik\n(identity)" as ak
-node "Linux workstation VMs\n(workstation)" as ws
+rectangle "Users, groups and Linux hosts" as ids
+rectangle "Private forward and reverse DNS" as dns
+rectangle "Private CA and service certificates" as certs
+component "OpsTend" as ops
 ipa --> ids
 ipa --> dns
 ipa --> certs
-ak ..> ids : users and groups
-ws ..> ids : sign-in
+ops ..> ipa : pinned private HTTPS
 @enduml

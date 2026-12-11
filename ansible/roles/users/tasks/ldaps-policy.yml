@@ -1,0 +1,109 @@
+---
+- name: Derive the exact set of groups visible to the sync account
+  ansible.builtin.set_fact:
+    directory_sync_groups: >-
+      {{ ['directory-web'] + (directory.policy.web_application_groups | default([]) | map(attribute='name') | sort) }}
+
+- name: Provision a non-privileged system account
+  freeipa.ansible_freeipa.ipasysaccount:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: authentik-sync
+    description: Authentik LDAP search and sync
+    privileged: false
+    update_password: on_create
+    password: "{{ lookup('ansible.builtin.file', directory.secrets.ldaps_bind) }}"
+
+- name: Scope the requested synchronization permissions
+  freeipa.ansible_freeipa.ipapermission:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: "{{ item.name }}"
+    subtree: "{{ item.base }},{{ ipabasedn }}"
+    rawfilter: "{{ [item.filter] }}"
+    attrs: "{{ item.attrs }}"
+    right: [read, search, compare]
+  register: directory_sync_permission
+  # The pinned module can propose a modification that IPA normalizes to the existing value.
+  failed_when:
+    - directory_sync_permission is failed
+    - >-
+      directory_sync_permission.msg | default('') !=
+      'permission_mod: ' ~ item.name ~ ': no modifications to be performed'
+  loop:
+    - name: Directory Sync Read Entitled Users
+      base: cn=users,cn=accounts
+      filter: "(memberOf=cn=directory-web,cn=groups,cn=accounts,{{ ipabasedn }})"
+      attrs: [uid, ipaUniqueID, cn, sn, givenName, mail, memberOf, objectClass, nsAccountLock]
+    - name: Directory Sync Read Entitlement Group
+      base: cn=groups,cn=accounts
+      filter: "{{ directory_sync_group_filter }}"
+      attrs: [cn, ipaUniqueID, member, objectClass, description]
+  vars:
+    directory_sync_group_filter: >-
+      {{ '(cn=directory-web)' if directory_sync_groups | length == 1
+         else '(|(cn=' ~ (directory_sync_groups | join(')(cn=')) ~ '))' }}
+
+- name: Group the permissions into a read-only privilege
+  freeipa.ansible_freeipa.ipaprivilege:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: Directory Sync Read
+    permission:
+      - Directory Sync Read Entitled Users
+      - Directory Sync Read Entitlement Group
+
+- name: Bind the read-only privilege to the dedicated sysaccount
+  freeipa.ansible_freeipa.iparole:
+    ipaadmin_password: "{{ ipaadmin_password }}"
+    name: Directory Authentik Sync
+    privilege: [Directory Sync Read]
+    sysaccount: [authentik-sync]
+
+- name: Limit stock shared read access for the dedicated bind
+  vars:
+    directory_sync_socket: "ldapi://%2Frun%2Fslapd-{{ directory.realm | replace('.', '-') }}.socket"
+    directory_sync_user: "uid=authentik-sync,cn=sysaccounts,cn=etc,{{ ipabasedn }}"
+    directory_sync_group: "cn=directory-web,cn=groups,cn=accounts,{{ ipabasedn }}"
+    directory_sync_scope: >-
+      (|(entrydn={{ ipabasedn }})(entrydn=cn=users,cn=accounts,{{ ipabasedn }})
+      (entrydn=cn=groups,cn=accounts,{{ ipabasedn }})
+      {% for group in directory_sync_groups %}(entrydn=cn={{ group }},cn=groups,cn=accounts,{{ ipabasedn }}){% endfor %}
+      (&(objectClass=person)(memberOf={{ directory_sync_group }})(!(nsAccountLock=TRUE))))
+    directory_sync_attributes: >-
+      objectClass || uid || ipaUniqueID || cn || sn || givenName || mail || memberOf
+      || nsAccountLock || member || description || dc
+    directory_sync_aci_entries: >-
+      aci: (targetattr = "*")(targetfilter = "(!{{ directory_sync_scope | replace(' ', '') }})")(version 3.0;
+      acl "Directory deny unrelated sync entries"; deny (read,search,compare)
+      (userdn = "ldap:///{{ directory_sync_user }}");)
+    directory_sync_aci_attributes: >-
+      aci: (targetattr != "{{ directory_sync_attributes }}")(version 3.0;
+      acl "Directory deny unrelated sync attributes"; deny (read,search,compare)
+      (userdn = "ldap:///{{ directory_sync_user }}");)
+    directory_sync_desired_acis: ["{{ directory_sync_aci_entries }}", "{{ directory_sync_aci_attributes }}"]
+    directory_sync_missing_acis: "{{ directory_sync_desired_acis | reject('in', directory_sync_existing.stdout_lines) | list }}"
+    directory_sync_stale_acis: >-
+      {{ directory_sync_existing.stdout_lines
+         | select('search', '^aci: .*acl "Directory deny unrelated sync (entries|attributes)";')
+         | reject('in', directory_sync_desired_acis) | sort }}
+  block:
+    - name: Read current suffix ACIs through the local root LDAP socket
+      ansible.builtin.command:
+        argv: [ldapsearch, -Q, -Y, EXTERNAL, -H, "{{ directory_sync_socket }}",
+               -LLL, -o, ldif-wrap=no, -b, "{{ ipabasedn }}", -s, base, "(objectClass=*)", aci]
+      register: directory_sync_existing
+      changed_when: false
+
+    - name: Reconcile the dedicated bind ACIs in a single LDAP modification
+      ansible.builtin.command:
+        argv: [ldapmodify, -Q, -Y, EXTERNAL, -H, "{{ directory_sync_socket }}"]
+        stdin: |
+          dn: {{ ipabasedn }}
+          changetype: modify
+          {% for operation in [{'action': 'delete', 'rules': directory_sync_stale_acis},
+                               {'action': 'add', 'rules': directory_sync_missing_acis}] if operation.rules -%}
+          {{ operation.action }}: aci
+          {% for rule in operation.rules -%}
+          {{ rule }}
+          {% endfor -%}
+          -
+          {% endfor -%}
+      when: directory_sync_missing_acis | length > 0 or directory_sync_stale_acis | length > 0

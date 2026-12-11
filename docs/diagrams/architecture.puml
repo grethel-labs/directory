@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+[MacBook: NetBird and Moonlight] as client
+[Contabo: Traefik, NetBird and WireGuard] as edge
+[connector01: constrained private proxy] as connector
+[identity01: authentik and PostgreSQL] as identity
+[ipa01: FreeIPA, DNS and Dogtag CA] as ipa
+[workstation01: IPA client and Sunshine] as workstation
+[Independent management and recovery] as ops
+[Independent encrypted backup storage] as backup
+
+client --> edge : NetBird control and relay
+connector --> edge : outbound static WireGuard
+edge --> connector : declared web routes
+connector --> identity : authentik HTTPS only
+identity --> ipa : verified private LDAPS
+workstation --> ipa : private DNS, Kerberos and IPA enrollment
+client --> workstation : explicit NetBird streaming policy
+ops --> ipa : private SSH and console
+ipa --> backup : encrypted SFTP backup
+@enduml

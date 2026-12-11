@@ -1,0 +1,49 @@
+---
+- name: Apply dedicated IPA server and directory access policy
+  hosts: ipa_server
+  become: true
+  gather_facts: true
+  vars_files: [../../profiles/versions.yml]
+  vars:
+    ipaadmin_password: "{{ lookup('ansible.builtin.file', directory.secrets.ipa_admin) }}"
+    ipadm_password: "{{ lookup('ansible.builtin.file', directory.secrets.directory_manager) }}"
+    ipaserver_domain: "{{ directory.domain }}"
+    ipaserver_realm: "{{ directory.realm }}"
+    ipaserver_hostname: "{{ directory.server.fqdn }}"
+    ipaserver_ip_addresses: "{{ [directory.server.address] }}"
+    ipaserver_setup_dns: true
+    ipaserver_setup_ca: true
+    ipaserver_setup_firewalld: false
+    ipaserver_install_packages: false
+    ipaserver_reverse_zones: "{{ [directory.server.reverse_zone] }}"
+    ipaserver_forwarders: "{{ directory.server.forwarders }}"
+    ipaserver_forward_policy: only
+    ipaclient_no_ntp: true
+    ipabasedn: "{{ 'dc=' ~ directory.domain.split('.') | join(',dc=') }}"
+    managed_clients: "{{ directory.clients | rejectattr('profile', 'equalto', 'arch') | list }}"
+  tasks:
+    - name: Check platform and bootstrap dependencies
+      ansible.builtin.import_role:
+        name: server
+        tasks_from: preflight
+
+    - name: Configure integrated FreeIPA services
+      ansible.builtin.include_role:
+        name: freeipa.ansible_freeipa.ipaserver
+        apply:
+          no_log: true
+          diff: false
+
+    - name: Require the integrated server to be running before policy changes
+      ansible.builtin.command: ipactl status
+      changed_when: false
+
+    - name: Reconcile accounts and access
+      ansible.builtin.import_role:
+        name: users
+      no_log: true
+
+    - name: Reconcile host DNS
+      ansible.builtin.import_role:
+        name: dns
+      no_log: true
