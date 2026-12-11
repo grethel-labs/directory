@@ -16,7 +16,7 @@ The pinned FreeIPA client passes an OTP to a child process argument, including t
 
 ## Private provider in OpsTend
 
-New OpsTend fleets select Grethel Labs Directory in the first-start form. Select your own FreeIPA provider or continue without one in the same form. In a declarative install set `setup.admin.directory` to `directory`, `own` or `disabled`. A joining node inherits the fleet choice.
+An OpsTend build with the Directory integration selects Grethel Labs Directory in the first-start form. Select your own FreeIPA provider or continue without one in the same form. In a declarative install set `setup.admin.directory` to `directory`, `own` or `disabled`. A joining node inherits the fleet choice.
 
 Deploy the [Podman profile](../../deploy/container.md) or [dedicated VM](../../deploy/README.md), then copy the public CA certificate through the trusted management channel. With the Podman profile, generate a JSON fragment using `bin/container handoff --config local/container.toml --ca-file /etc/opstend/directory-ca.pem`. Merge the settings into `/etc/opstend/opstend.yaml` on each controller that can take the lead:
 
