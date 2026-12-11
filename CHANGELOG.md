@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add a dedicated Podman Quadlet profile for the official FreeIPA image, pinned per architecture.
+- Describe the default OpsTend connection, private CA handoff and service certificate lifecycle.
+
+
+## Unreleased
+
 - Added strict versioned YAML, deterministic CLI plans and Ansible operations for private FreeIPA.
 - Pinned Rocky Linux, FreeIPA RPMs, ansible-freeipa, OpenTofu, the Proxmox provider and Restic.
 - Added scoped Proxmox provisioning, IPA access and DNS policy, pinned client CA enrollment, Authentik LDAPS handoff and full encrypted recovery workflows.

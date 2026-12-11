@@ -40,6 +40,9 @@ During a disposable recovery drill, confirm the emergency account resolves throu
 
 ## CA and service certificates
 
+The current CA fingerprint is part of the trust handoff to OpsTend and enrolled clients. Keep the CA continuity record with the recovery material. For Podman, use the same FreeIPA certificate management commands through the native interface, or the private FreeIPA web UI.
+
+
 Use the integrated Dogtag CA under IPA management. Publish the CA certificate and fingerprint over an authenticated configuration channel. Declare managed HTTP or NFS principals under `policy.services` with their owning enrolled host. Set `enabled: false` to disable a declared principal. For a separately managed private service, create its dedicated principal with `ipa service-add SERVICE/FQDN` and grant management only to the service host with `ipa service-add-host SERVICE/FQDN --hosts=FQDN`. On that enrolled host use certmonger’s `ipa-getcert request` with the service principal, exact DNS SAN, explicit profile if required and root-protected private key path. Certmonger tracks renewal. Verify the request state, SAN, chain, lifetime, and service reload during a renewal test. For revocation use `ipa cert-revoke SERIAL --revocation-reason=1` for key compromise, then verify certificate status and rotate the affected private key. Verify consumers’ CRL or OCSP behavior independently. Keep private keys on the owning host. [FreeIPA certificate operations](https://github.com/freeipa/ansible-freeipa/blob/v1.17.0/README-cert.md).
 
 ## LDAPS handoff

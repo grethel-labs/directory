@@ -1,0 +1,16 @@
+@startuml
+title Directory in an OpsTend fleet
+rectangle "OpsTend controllers" as ops {
+  component "FreeIPA provider selection" as control
+  component "Independent cluster CA" as own
+}
+rectangle "Dedicated private Linux host" {
+  component "FreeIPA in Podman" as ipa
+  database "Persistent /data" as data
+}
+node "Enrolled Linux clients" as clients
+control --> ipa : pinned HTTPS
+ipa --> data : identities, DNS and CA
+clients --> ipa : DNS, Kerberos, LDAP and certificates
+own ..> control : cluster recovery
+@enduml

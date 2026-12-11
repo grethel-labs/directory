@@ -1,39 +1,43 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.svg">
+    <img src="assets/branding/logo-light.svg" alt="Directory by Grethel Labs" width="330">
+  </picture>
+</p>
+
+# Directory
+
+Directory is the Grethel Labs service for Linux users and groups, host enrollment, private DNS and private certificates. It packages upstream FreeIPA and keeps the directory, Kerberos realm, DNS and CA on a private management network.
+
+| Feature | How it works |
+| --- | --- |
+| People and access | FreeIPA accounts and groups with host-based access controls and scoped sudo. A restricted LDAPS account can supply users and groups to authentik. |
+| Hosts and DNS | FreeIPA enrollment with a pinned CA and a host-specific keytab. FreeIPA serves private forward and reverse DNS. |
+| Certificates | FreeIPA's CA issues service certificates. Enrolled hosts can use certmonger for renewal. Operators can review and revoke certificates through FreeIPA. |
+| Recovery | Dedicated management access, encrypted off-host backups and an isolated restore to the original realm and CA. |
+
+**Status.** The Rocky VM toolkit has qualified profiles in the [support matrix](docs/support-matrix.md). The [Podman profile](deploy/container.md) uses the upstream FreeIPA image. See the [acceptance record](docs/acceptance.md) for what has run.
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.svg">
-  <img src="assets/branding/logo-light.svg" alt="Proposed directory logo" width="180">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/fleet-dark.svg">
+  <img src="docs/diagrams/fleet-light.svg" alt="OpsTend connects over pinned HTTPS to FreeIPA on a dedicated Linux host. Enrolled clients use private DNS, Kerberos, LDAP and certificates.">
 </picture>
 
-# directory
+## Deploy
 
-Deploys a dedicated FreeIPA server for Linux identities, Kerberos, internal DNS and a private CA. The toolkit includes private Proxmox provisioning, Linux enrollment, account policy and off-host disaster recovery.
+- [Podman container](deploy/container.md) on a dedicated Linux host, with a private static address and persistent data.
+- [Rocky Linux VM](deploy/README.md) with declarative policy, client enrollment and encrypted recovery.
+- [OpsTend integration](integration/opstend/README.md) and [certificate operations](docs/operations/README.md#ca-and-service-certificates).
 
-**Status:** local RC2 candidate. Runtime acceptance is recorded per profile in the [support matrix](docs/support-matrix.md).
-
-[Deployment](deploy/README.md) · [Operations](docs/operations/README.md) · [Service contract](docs/contract.md) · [Security](SECURITY.md)
-
-## Quickstart
-
-Use Python 3.12 or newer.
+For offline validation of the VM manifest or the container configuration, set up Python 3.12 or newer:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --require-hashes -r requirements.txt
-bin/service validate --config examples/config.yaml --format json
 bin/service plan --config examples/config.yaml --format json
-python3 -m unittest discover -s tests
+bin/container render --config examples/container.toml
+python -m unittest discover -s tests
 ```
 
-The versioned YAML example contains private lab addresses and protected references. Validation and planning run locally. [Install the pinned collection and provision a guest](deploy/README.md) before applying.
-
-## Architecture and integration
-
-FreeIPA owns Linux identity and private DNS and PKI. Authentik owns web identity and VPN OIDC and reads IPA through the [verified LDAPS handoff](integration/identity/README.md). Directory and recovery access use an independent private management path and do not require authentik or either VPN.
-
-[Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Implementation plan](docs/implementation-plan.md) · [OpsTend integration](integration/opstend/README.md) · [Artifact provenance](NOTICE.md)
-
-## Development and license
-
-Follow [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Project code is [Apache-2.0](LICENSE). Upstream packages and the [brand kit](docs/branding.md) retain their own terms.
-
-> This project was created with substantial AI assistance. Review the implementation and qualification evidence before relying on it.
+[Service contract](docs/contract.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [License](LICENSE)

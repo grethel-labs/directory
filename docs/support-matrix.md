@@ -2,6 +2,8 @@
 
 | Profile | Upstream evidence | Project qualification |
 | --- | --- | --- |
+| FreeIPA Podman container on Rocky Linux 9.9 aarch64 | Official FreeIPA AlmaLinux 9 image and Podman Quadlet. | Clean initialization, client network restrictions, persistent CA after container replacement, DNS, certificate issuance, revocation and automatic renewal passed. Off-host container restore not yet qualified. |
+| FreeIPA Podman container on x86_64 | Official FreeIPA image digest pinned for x86_64. | Pending container acceptance. |
 | Rocky Linux 9.9 x86_64 server on Proxmox | Official Rocky image and repositories. Red Hat documents equivalent IdM server requirements on RHEL 9. | Pending Proxmox apply and end-to-end acceptance. |
 | Rocky Linux 9.9 aarch64 disposable server | Official Rocky image and repositories. | Signed package installation, uninterrupted clean apply, live integrated service checks, zero-change reconciliation and unattended encrypted restore with pinned-CA health passed. |
 | Rocky Linux 9.9 client | Native ipa-client RPM. | Pending enrollment, access and reboot tests. |

@@ -1,0 +1,14 @@
+@startuml
+title Directory service contract
+actor Operator as user
+component "Directory CLI" as cli
+rectangle "Validate and plan" as plan
+rectangle "Apply, status and health" as apply
+rectangle "Enroll and retire clients" as clients
+rectangle "Encrypted backup and recovery" as backup
+user --> cli : protected references
+cli --> plan
+cli --> apply
+cli --> clients
+cli --> backup
+@enduml

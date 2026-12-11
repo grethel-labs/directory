@@ -31,3 +31,17 @@ The 27 November 2026 qualification uses disposable systems and synthetic credent
 The Mac fixture was shut down and no replacement VM was created. Strict SSH verified the authorized amd64 runtime host, where the configured account had no usable KVM and no available PVE, QEMU or container runtime. The effective cn-0001 SSH configuration had no independently established host pin. No eligible PVE or shared Directory and Identity fixture was available for this follow-up.
 
 The [support matrix](support-matrix.md) distinguishes publisher evidence from runtime qualification. The [disposable acceptance procedures](../integration/acceptance/README.md) describe the remaining gates.
+
+## 11 December container qualification
+
+| Gate | Disposable Rocky Linux aarch64 |
+| --- | --- |
+| Bootstrap | The upstream image started under Podman 5.8.2 with a read-only root, SELinux enforcing and a mapped user namespace. The dedicated service address simultaneously served as the container address and advertised DNS address. The full FreeIPA installation initialized LDAP, Kerberos, DNS, HTTP and the Dogtag CA. |
+| Persistent identity | After replacing the bootstrap Quadlet with the steady-state unit, all IPA services ran and the exported CA was byte-for-byte identical. The bootstrap Podman secret was removed. |
+| Private routing | A routed test namespace from an approved subnet resolved the server over TCP and UDP and verified HTTPS against the pinned CA. HTTPS from an unapproved subnet and direct access to Dogtag's internal TCP port 8443 from an approved subnet were refused. |
+| Native administration | The container probe added a user and group, confirmed membership and user disable/re-enable, registered a host, added and removed a DNS TXT record, issued a DNS SAN service certificate, checked its name and chain, and verified revocation from the CA. |
+| Certificate renewal | The native certmonger timer renewed a tracked service certificate. The replacement had a distinct serial, verified against the CA and hostname, and retained a mode-0600 private key. |
+| OpsTend | A new Linux OpsTend instance used the default Directory choice and confirmed the endpoint over pinned HTTPS through its live system services path. A dedicated account returned the inventory it could see. A wrong CA pin gave an unavailable status and the installation opt-out disabled the connection. |
+
+Container recovery from an off-host backup, x86-64 initialization and enrollment on a
+separate routed Linux site remain qualification gates. The VM profile has its own acceptance record above.

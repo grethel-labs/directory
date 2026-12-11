@@ -1,0 +1,13 @@
+@startuml
+title Deployment and operation
+component "bin/container" as pod
+component "bin/service" as native
+file "Private container configuration" as toml
+file "Declarative fleet manifest" as yaml
+node "Dedicated Linux host\nPodman Quadlet" as host
+node "Rocky Linux VM\nAnsible toolkit" as vm
+toml --> pod : validate and render
+pod --> host : bootstrap and run FreeIPA
+yaml --> native : validate and plan
+native --> vm : apply, enroll and recover
+@enduml

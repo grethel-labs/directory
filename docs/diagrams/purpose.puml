@@ -1,0 +1,12 @@
+@startuml
+title Directory by Grethel Labs
+component "FreeIPA" as ipa
+rectangle "Users, groups and Linux hosts" as ids
+rectangle "Private forward and reverse DNS" as dns
+rectangle "Private CA and service certificates" as certs
+component "OpsTend" as ops
+ipa --> ids
+ipa --> dns
+ipa --> certs
+ops ..> ipa : pinned private HTTPS
+@enduml
