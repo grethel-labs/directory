@@ -8,6 +8,7 @@ keeps the history before that.
 
 ## Unreleased
 
+- Add the Directory panel (`panel/`, image `ghcr.io/grethel-labs/directory-panel`), which brings people, groups, DNS records and enrolled hosts into the OpsTend web app through FreeIPA's JSON-RPC API and OpsTend's panel standard.
 - Add a dedicated Podman Quadlet profile for the official FreeIPA image, pinned per architecture.
 - Describe the default OpsTend connection, private CA handoff and service certificate lifecycle.
 - Back up stopped FreeIPA container volumes to encrypted off-host Restic storage and verify CA continuity on restore.

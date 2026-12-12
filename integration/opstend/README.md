@@ -29,3 +29,39 @@ directory:
 ```
 
 OpsTend connects to the configured private IP, verifies the FreeIPA hostname and CA, and reports the connection under System services. It can optionally read inventory counts using `username` and `password_file` for a dedicated, read-only FreeIPA account. Grant it only the visibility needed for users, groups, DNS zones, hosts and CA certificate inventory. Configure password rotation alongside that account. The system services page opens the FreeIPA interface for administration, including certificate issuance and revocation. A failed or truncated inventory read is shown as unknown. OpsTend keeps its own cluster trust and its independent local emergency account.
+
+## Directory panel
+
+The Directory appears in the OpsTend web app through OpsTend's panel standard (panel v1), with no Directory code in OpsTend. FreeIPA runs on its own host, which OpsTend does not run. A small container application, `directory-panel`, runs next to it. Its [adapter](adapter.yaml) declares the panel pages and the actions behind them. Each action is one command in the container (`directory-panel <action>`). It reads its input as JSON on stdin and prints one JSON document: `{"format": 1, "data": ...}`, `{"format": 1, "effect": "..."}` for a job preview (`OPSTEND_PREVIEW=1`), or `{"format": 1, "error": "..."}` with exit code 1. It writes nothing to stderr.
+
+| Page | What it shows | What can be done there |
+| --- | --- | --- |
+| Overview | realm, server, FreeIPA version, numbers of people, groups, hosts and DNS records, expiry of the CA certificate, replication topology in order | — |
+| People | user name, name, email, locked, direct groups | lock, unlock (operator), add a person (operator) |
+| Groups | name, description, number of direct members, people, nested groups | add or remove a person (operator), add a group (admin) |
+| DNS | zone, name, type and value of every record; records OpsTend made are marked | — |
+| Hosts | host name, enrolled (has a keytab), waiting for enrollment (one-time password set), operating system | — |
+
+**What account it gets.** The adapter uses the Directory slot with `scope: manage`, which a person approves in the install preview. OpsTend then makes a FreeIPA user `opstend-<application>`. Its role `OpsTend <application>` holds the privileges *User Administrators* and *Group Administrators* plus read access to DNS and hosts. OpsTend gives the container these variables:
+
+| Variable | Value |
+| --- | --- |
+| `OPSTEND_DIRECTORY_URL` | `https://<directory host>/ipa`, the JSON-RPC address |
+| `OPSTEND_DIRECTORY_CA_FILE` | the Directory's CA (PEM), used to verify the TLS certificate |
+| `OPSTEND_DIRECTORY_BIND_DN` | `uid=opstend-<application>,cn=users,cn=accounts,<base>`; the panel signs in as its `uid` |
+| `OPSTEND_DIRECTORY_TOKEN` | that user's password |
+| `OPSTEND_DIRECTORY_BASE_DN` | the base DN |
+
+The panel signs in at `/ipa/session/login_password` and calls `/ipa/session/json` with API version 2.254 (FreeIPA 4.12.0), which FreeIPA 4.12 and 4.13 accept. When a session has ended it signs in once more and repeats the call; a second refusal is an error. It never disables certificate verification. An `ldaps://` address (scope `read`) is refused with a message that names `scope manage`.
+
+**Rules the panel keeps.**
+
+- A new person gets FreeIPA's random first password (`user_add --random`). The password is returned only in the result key `password`, which the adapter marks `secret`, so OpsTend shows it once and never stores it. It never appears in a preview, an error or a log. FreeIPA asks the person for a new password at the first sign-in.
+- The panel refuses to lock its own account or `admin`, both in the preview and when run.
+- A refusal by FreeIPA (missing privilege, a taken user name, a missing group) is shown in FreeIPA's own words, with exit code 1. Locking a person who is already locked, or adding a member who is already there, succeeds with `"changed": false`.
+- Tables stop at 2000 rows, and lists in a cell stop at 20 names. The facts at the top of each page give the full count and say whether the list was cut. When FreeIPA's own search limit cuts a count, the list is also reported as cut.
+- A record counts as made by OpsTend when its name has the TXT record `made-by=opstend`. Its other records are marked too.
+
+**Image.** `ghcr.io/grethel-labs/directory-panel:<version>` for linux/amd64 and linux/arm64. It is built from [panel/Containerfile](../../panel/Containerfile) and runs as user 10001 on a read-only root file system. It has no port: the service only waits (`directory-panel idle`) and OpsTend runs the actions in it. A release pushes the image, signs it with cosign and attaches its SBOM and build provenance. Pull requests build and start it for both architectures without pushing.
+
+**Development.** In `panel/`, `uv sync --locked`, then `uv run pytest`, `uv run ruff check .` and `uv run mypy`. The tests run every action against a fake FreeIPA JSON-RPC server (`panel/tests/fake_ipa.py`). They also check that the adapter declares exactly the actions, roles, secret keys and input schemas of the code, and that every panel text has a German translation. CI also runs OpsTend's `opstend panel check` on the adapter once OpsTend's main branch has it. Until then the step is skipped and says so.

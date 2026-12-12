@@ -28,6 +28,7 @@ Directory is the Grethel Labs service for Linux users and groups, host enrollmen
 - [Podman container](deploy/container.md) on a dedicated Linux host, with a private static address and persistent data.
 - [Rocky Linux VM](deploy/README.md) with declarative policy, client enrollment and encrypted recovery.
 - [OpsTend integration](integration/opstend/README.md) and [certificate operations](docs/operations/README.md#ca-and-service-certificates).
+- [Directory panel](integration/opstend/README.md#directory-panel): a small container application that OpsTend runs next to the Directory. It shows people, groups, DNS records and enrolled hosts in the OpsTend web app, and it adds, locks and unlocks people and changes group members.
 
 For offline validation of the VM manifest or the container configuration, set up Python 3.12 or newer:
 
