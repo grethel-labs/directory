@@ -125,7 +125,7 @@ def test_main_prints_one_json_document(
     for key in ENV:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr("sys.stdin.read", lambda: "")
-    assert main(["status"]) != 0
+    assert main(["status"]) == 1
     out = capsys.readouterr()
     assert json.loads(out.out)["format"] == 1
     assert out.err == ""

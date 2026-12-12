@@ -87,13 +87,13 @@ class FakeIPA:
     @classmethod
     def sample(cls) -> FakeIPA:
         ipa = cls()
+        ipa.groups["admins"] = {"description": "Account administrators group"}
+        ipa.groups["staff"] = {"description": "People of the house", "member_group": ["admins"]}
+        ipa.groups["ipausers"] = {"description": "Default group for all users"}
         ipa.add_user("admin", "Administrator", "", groups=["admins"])
         ipa.add_user(PANEL_USER, "OpsTend", "directory-panel")
         ipa.add_user("alice", "Alice", "Example", mail="alice@example.org", groups=["staff"])
         ipa.add_user("bob", "Bob", "Example", locked=True)
-        ipa.groups["admins"] = {"description": "Account administrators group"}
-        ipa.groups["staff"] = {"description": "People of the house", "member_group": ["admins"]}
-        ipa.groups["ipausers"] = {"description": "Default group for all users"}
         ipa.hosts["ipa.example.org"] = {"has_keytab": True, "has_password": False,
                                         "nsosversion": ["10.1"]}  # fmt: skip
         ipa.hosts["client.example.org"] = {"has_keytab": False, "has_password": True}
