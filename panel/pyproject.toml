@@ -1,0 +1,72 @@
+[project]
+name = "directory-panel"
+description = "Panel commands that bring the Directory (FreeIPA) into the OpsTend web app"
+license = "Apache-2.0"
+requires-python = ">=3.13"
+dynamic = ["version"]
+dependencies = [
+    "cryptography>=44",
+    "httpx>=0.28",
+]
+
+[project.scripts]
+directory-panel = "directory_panel.cli:main"
+
+[project.urls]
+Repository = "https://github.com/grethel-labs/directory"
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.23",
+    "mypy>=1.15",
+    "pytest>=8.3",
+    "pyyaml>=6.0",
+    "ruff>=0.9",
+    "types-jsonschema>=4.23",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "directory_panel/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["directory_panel"]
+
+[tool.uv]
+# Only releases that have been public for at least two weeks are resolved.
+# Raise this date deliberately when updating dependencies.
+exclude-newer = "2026-11-28T00:00:00Z"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = [".", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "SIM", "RUF", "PT", "PL", "N", "A", "T20", "DTZ"]
+ignore = [
+    "PLR2004", # magic values are clearer inline
+    "PLR0911", "PLR0913", # command dispatch is branchy by nature
+    "S101", # asserts are used in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLC0415", "T20"]
+"directory_panel/cli.py" = ["T20"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["directory_panel", "tests"]
+mypy_path = [".", "tests"]
+explicit_package_bases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-q"
+filterwarnings = ["error"]

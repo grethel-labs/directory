@@ -49,3 +49,65 @@ jobs:
           local/tofu -chdir=infrastructure/proxmox init -backend=false -lockfile=readonly
           local/tofu -chdir=infrastructure/proxmox validate
           local/tofu -chdir=infrastructure/proxmox test
+
+  panel:
+    name: panel (lint, types, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest -v
+      - name: Check the panel with OpsTend (opstend panel check)
+        working-directory: .
+        run: |
+          git clone --quiet --depth 1 https://github.com/grethel-labs/opstend.git "$RUNNER_TEMP/opstend"
+          if ! grep -q '"panel"' "$RUNNER_TEMP/opstend/src/opstend/cli.py" \
+              || [ ! -f "$RUNNER_TEMP/opstend/docs/reference/panel.schema.json" ]; then
+            echo "::notice title=opstend panel check skipped::OpsTend main has no 'opstend panel check' yet (panel v1 is being built); the panel is checked by the tests in panel/tests only."
+            exit 0
+          fi
+          (cd "$RUNNER_TEMP/opstend" && uv sync --locked --no-dev)
+          "$RUNNER_TEMP/opstend/.venv/bin/opstend" panel check integration/opstend/adapter.yaml
+
+  panel-image:
+    name: panel image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: panel/Containerfile
+          load: true
+          tags: directory-panel:ci
+          provenance: false
+      - name: Start the image read-only and run its commands
+        run: panel/scripts/image-smoke.sh directory-panel:ci
+      - name: Size of the image
+        run: docker image inspect directory-panel:ci --format '{{.Size}} bytes, user {{.Config.User}}'
