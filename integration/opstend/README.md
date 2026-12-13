@@ -28,7 +28,18 @@ directory:
   ca_sha256: "<lowercase colon-free SHA-256 fingerprint of the trusted CA>"
 ```
 
-OpsTend connects to the configured private IP, verifies the FreeIPA hostname and CA, and reports the connection under System services. It can optionally read inventory counts using `username` and `password_file` for a dedicated, read-only FreeIPA account. Grant it only the visibility needed for users, groups, DNS zones, hosts and CA certificate inventory. Configure password rotation alongside that account. The system services page opens the FreeIPA interface for administration, including certificate issuance and revocation. A failed or truncated inventory read is shown as unknown. OpsTend keeps its own cluster trust and its independent local emergency account.
+OpsTend connects to the configured private IP, verifies the FreeIPA hostname and CA, and reports the connection under System services. A node outside the Directory's network reaches it through the OpsTend VPN hub, which opens passages for HTTPS, LDAP(S), Kerberos and DNS (TCP and UDP).
+
+OpsTend then works with its own FreeIPA account, `opstend`, made once from System services with **Make OpsTend's account**. An administrator signs in for that one task. OpsTend never keeps the administrator's password. It keeps only the `opstend` account's password, sealed, and replaces it every 30 days. The account's role lets it read the inventory, keep DNS records in the Directory's zone, enroll and remove hosts, and manage people and groups. It cannot change `admin`, the `admins` group or itself. The older `username` and `password_file` settings still work for a read-only account but are not needed any more.
+
+With that account OpsTend:
+
+- keeps names for nodes and published services in the Directory's DNS zone, and lets every node resolve that zone through the Directory;
+- enrolls nodes in the realm as a job that asks a person first, with a one-time password the node uses once;
+- leaves people and groups to the Directory panel below, which has an account of its own;
+- raises an incident when the Directory stops answering, and lets its assistant read the Directory's state.
+
+The system services page still opens the FreeIPA interface for everything else, including certificate issuance and revocation. A failed or truncated inventory read is shown as unknown. OpsTend keeps its own cluster trust and its independent local emergency account, so signing in to OpsTend never depends on the Directory. Backups stay with this project's `bin/service backup` while the Directory runs on a host OpsTend does not run. See [the OpsTend Directory guide](https://github.com/grethel-labs/opstend/blob/main/docs/managed-directory.md).
 
 ## Directory panel
 
