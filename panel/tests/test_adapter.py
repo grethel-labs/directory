@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
@@ -40,7 +42,10 @@ def test_the_adapter_parses_and_uses_the_directory_with_scope_manage() -> None:
     assert adapter["uses"] == [{"slot": "directory", "scope": "manage", "required": True}]
     [service] = adapter["services"]
     assert service["name"] == "panel"
-    assert service["image"].startswith("ghcr.io/grethel-labs/directory-panel:")
+    # OpsTend builds the image from the repository until a release names one by digest.
+    assert "image" not in service
+    assert service["build_context"] == "."
+    assert service["dockerfile"] == "panel/Containerfile"
     assert service["command"] == ["directory-panel", "idle"]
     assert service["read_only"] is True
     assert "ports" not in service
@@ -132,4 +137,34 @@ def test_every_panel_text_has_a_german_translation() -> None:
 
 def test_the_adapter_names_no_hosts_but_public_ones() -> None:
     names = set(re.findall(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", ADAPTER.read_text()))
-    assert names <= {"adapter.yaml", "ghcr.io", "github.com"}
+    public = {"adapter.yaml", "ghcr.io", "github.com", "pypi.org", "files.pythonhosted.org"}
+    assert names <= public | {"uv.lock"}
+
+
+def test_the_adapter_builds_the_panel_of_this_tree() -> None:
+    """OpsTend builds the panel from the commit in `build`: its panel/ is this one."""
+    build = load()["build"]
+    assert build["repository"] == "https://github.com/grethel-labs/directory"
+    assert re.fullmatch(r"[0-9a-f]{40}", build["commit"])
+    root = Path(__file__).resolve().parents[2]
+    found = subprocess.run(
+        ["git", "cat-file", "-e", f"{build['commit']}^{{commit}}"], cwd=root, check=False
+    )
+    if found.returncode != 0:
+        pytest.skip("the build commit is not in this clone (shallow checkout)")
+    diff = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--quiet",
+            build["commit"],
+            "--",
+            "panel/directory_panel",
+            "panel/pyproject.toml",
+            "panel/uv.lock",
+            "panel/Containerfile",
+        ],
+        cwd=root,
+        check=False,
+    )
+    assert diff.returncode == 0, "panel/ changed since the build commit: update `build.commit`"

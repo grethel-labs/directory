@@ -25,13 +25,23 @@ uses:
 
 services:
   - name: panel
-    image: ghcr.io/grethel-labs/directory-panel:0.1.0
+    # Built by OpsTend from this repository at the commit in `build` below, until a
+    # release names a signed image by digest.
+    build_context: .
+    dockerfile: panel/Containerfile
     # No port: the panel actions run in this container; it only waits for them.
     command: [directory-panel, idle]
     cpus: 0.25
     memory_mb: 128
     user: "10001"
     read_only: true
+
+build:
+  repository: https://github.com/grethel-labs/directory
+  # A commit of main whose panel/ is the one this file describes.
+  commit: "5c4894836108faf8ccb44f618a2d325207e1c297"
+  # The panel's Python packages, installed exactly as locked in panel/uv.lock.
+  egress_hosts: [pypi.org, files.pythonhosted.org]
 
 resources: {cpus: 0.25, memory_mb: 128, storage_gb: 1}
 
