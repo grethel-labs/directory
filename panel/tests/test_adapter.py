@@ -51,6 +51,23 @@ def test_the_adapter_parses_and_uses_the_directory_with_scope_manage() -> None:
     assert "ports" not in service
 
 
+def test_the_check_runs_a_cheap_command_that_needs_no_directory(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """No port to ask: OpsTend runs the check command in the running container, also in a
+    sandbox, which has no Directory."""
+    from directory_panel import __version__
+    from directory_panel.cli import main
+
+    [check] = load()["tests"]
+    assert set(check) == {"name", "service", "command"}
+    assert check["service"] == "panel"
+    assert check["command"][0] == "directory-panel"
+    assert all(len(part) <= 300 and part.isprintable() for part in check["command"])
+    assert main(check["command"][1:]) == 0
+    assert capsys.readouterr().out.strip() == f"directory-panel {__version__}"
+
+
 def test_every_action_is_well_formed() -> None:
     for action in load()["actions"]:
         assert set(action) <= ACTION_KEYS, action["id"]
