@@ -57,7 +57,9 @@ The panel signs in at `/ipa/session/login_password` and calls `/ipa/session/json
 **Rules the panel keeps.**
 
 - A new person gets FreeIPA's random first password (`user_add --random`). The password is returned only in the result key `password`, which the adapter marks `secret`, so OpsTend shows it once and never stores it. It never appears in a preview, an error or a log. FreeIPA asks the person for a new password at the first sign-in.
-- The panel refuses to lock its own account or `admin`, both in the preview and when run.
+- The panel refuses to lock its own account, `admin` or OpsTend's own account `opstend`, both in the preview and when run.
+- After every lock, unlock and membership change the panel reads the person or group back. If the Directory answered but did not carry the change out, the action fails and says so.
+- Group names with spaces (FreeIPA's own `trust admins`) work for membership changes; a new group still gets a name without spaces.
 - A refusal by FreeIPA (missing privilege, a taken user name, a missing group) is shown in FreeIPA's own words, with exit code 1. Locking a person who is already locked, or adding a member who is already there, succeeds with `"changed": false`.
 - Tables stop at 2000 rows, and lists in a cell stop at 20 names. The facts at the top of each page give the full count and say whether the list was cut. When FreeIPA's own search limit cuts a count, the list is also reported as cut.
 - A record counts as made by OpsTend when its name has the TXT record `made-by=opstend`. Its other records are marked too.

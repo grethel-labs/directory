@@ -83,6 +83,9 @@ class FakeIPA:
     sessions: set[str] = field(default_factory=set)
     random_passwords: list[str] = field(default_factory=list)
     ca: str = field(default_factory=ca_der)
+    # Methods that answer as if they worked but change nothing (a replica that lags,
+    # a plugin that drops the change): the panel must notice by reading back.
+    ignore: set[str] = field(default_factory=set)
 
     @classmethod
     def sample(cls) -> FakeIPA:
@@ -185,6 +188,9 @@ class FakeIPA:
         self.calls.append((method, args, options))
         if method in self.refuse:
             raise Refused(*self.refuse[method])
+        if method in self.ignore:
+            return {"result": True, "value": args[0] if args else "", "completed": 1,
+                    "failed": {"member": {"user": [], "group": []}}}  # fmt: skip
         handler: Callable[[list[Any], dict[str, Any]], dict[str, Any]] = getattr(
             self, f"cmd_{method}"
         )
@@ -229,6 +235,12 @@ class FakeIPA:
             if groups:
                 entry["memberof_group"] = groups
         return entry
+
+    def cmd_user_show(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
+        [uid] = args
+        if uid not in self.users:
+            raise not_found(uid, "user")
+        return {"result": self._user_entry(uid, options), "value": uid}
 
     def cmd_user_find(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
         uids = sorted(self.users)

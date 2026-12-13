@@ -247,9 +247,11 @@ def test_lock_and_unlock() -> None:
     assert refused(ipa, "person-unlock", {"uid": "ghost"}) == "ghost: user not found"
 
 
-@pytest.mark.parametrize("uid", [PANEL_USER, "admin"])
+@pytest.mark.parametrize("uid", [PANEL_USER, "admin", "opstend"])
 def test_the_panel_does_not_lock_itself_or_admin(uid: str) -> None:
     ipa = FakeIPA.sample()
+    if uid not in ipa.users:
+        ipa.add_user(uid, "OpsTend", "Fleet")  # OpsTend's own account
     envelope, code = run(ipa, "person-lock", {"uid": uid}, preview=True)
     assert code == 1
     assert uid in envelope["error"]
@@ -270,6 +272,38 @@ def test_group_membership() -> None:
     assert ok(ipa, "group-remove-member", change)["changed"] is True
     assert "bob" not in ipa.groups["staff"]["member_user"]
     assert ok(ipa, "group-remove-member", change)["changed"] is False
+
+
+def test_a_lock_the_directory_did_not_carry_out_fails() -> None:
+    ipa = FakeIPA.sample()
+    ipa.ignore = {"user_disable", "user_enable"}
+    assert refused(ipa, "person-lock", {"uid": "alice"}) == (
+        "The Directory answered, but alice is still not locked."
+    )
+    assert refused(ipa, "person-unlock", {"uid": "bob"}) == (
+        "The Directory answered, but bob is still locked."
+    )
+
+
+def test_a_membership_the_directory_did_not_carry_out_fails() -> None:
+    ipa = FakeIPA.sample()
+    ipa.ignore = {"group_add_member", "group_remove_member"}
+    assert refused(ipa, "group-add-member", {"group": "staff", "uid": "bob"}) == (
+        "The Directory answered, but bob is still not in the group staff."
+    )
+    assert refused(ipa, "group-remove-member", {"group": "staff", "uid": "alice"}) == (
+        "The Directory answered, but alice is still in the group staff."
+    )
+
+
+def test_groups_with_a_space_in_their_name_take_members() -> None:
+    ipa = FakeIPA.sample()
+    ipa.groups["trust admins"] = {"description": "Trusts administrators group"}
+    assert ok(ipa, "group-add-member", {"group": "trust admins", "uid": "alice"})["changed"]
+    assert "alice" in ipa.groups["trust admins"]["member_user"]
+    # A new group still gets a name without spaces.
+    _, code = run(ipa, "group-add", {"group": "new group"})
+    assert code != 0
 
 
 def test_group_membership_refusals_say_why() -> None:
