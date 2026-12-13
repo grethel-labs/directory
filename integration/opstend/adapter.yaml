@@ -68,7 +68,7 @@ actions:
       additionalProperties: false
       required: [group]
       properties:
-        group: {type: string, title: Group, pattern: "^[a-z0-9_.][a-z0-9_.-]{0,62}$"}
+        group: {type: string, title: Group, pattern: "^[a-z0-9_.][a-z0-9_. -]{0,62}$"}
   - id: dns-records
     label: List the DNS records
     help: >-
@@ -144,7 +144,7 @@ actions:
       additionalProperties: false
       required: [group, uid]
       properties:
-        group: {type: string, title: Group, pattern: "^[a-z0-9_.][a-z0-9_.-]{0,62}$"}
+        group: {type: string, title: Group, pattern: "^[a-z0-9_.][a-z0-9_. -]{0,62}$"}
         uid: {type: string, title: User name, pattern: "^[a-z_][a-z0-9_.-]{0,31}$"}
   - id: group-remove-member
     label: Remove a person from a group
@@ -158,7 +158,7 @@ actions:
       additionalProperties: false
       required: [group, uid]
       properties:
-        group: {type: string, title: Group, pattern: "^[a-z0-9_.][a-z0-9_.-]{0,62}$"}
+        group: {type: string, title: Group, pattern: "^[a-z0-9_.][a-z0-9_. -]{0,62}$"}
         uid: {type: string, title: User name, pattern: "^[a-z_][a-z0-9_.-]{0,31}$"}
   - id: group-add
     label: Add a group

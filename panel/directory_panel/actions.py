@@ -47,12 +47,21 @@ ACTIONS: dict[str, Action] = {}
 ROWS = 2000  # rows of a table at most; more is said in `status` (`*_truncated`)
 LIST = 20  # names in one cell at most; the rest is counted
 BATCH = 200  # commands in one `batch` request
-PROTECTED = frozenset({"admin"})  # never locked through the panel
+# Never locked through the panel: FreeIPA's administrator and OpsTend's own account,
+# without which OpsTend can no longer manage the Directory (or this panel's account).
+PROTECTED = frozenset({"admin", "opstend"})
 # A name whose TXT records hold this was made by OpsTend (see integration/opstend/README.md).
 MARK = "made-by=opstend"
 
 USER = {"type": "string", "title": "User name", "pattern": "^[a-z_][a-z0-9_.-]{0,31}$"}
+# A new group gets a name without spaces; an existing one may have them (FreeIPA's own
+# "trust admins"), and names only travel inside JSON-RPC.
 GROUP = {"type": "string", "title": "Group", "pattern": "^[a-z0-9_.][a-z0-9_.-]{0,62}$"}
+EXISTING_GROUP = {
+    "type": "string",
+    "title": "Group",
+    "pattern": "^[a-z0-9_.][a-z0-9_. -]{0,62}$",
+}
 
 
 def schema(required: list[str], **fields: dict[str, Any]) -> dict[str, Any]:
@@ -283,7 +292,9 @@ register(Action("status", read=True, run=status))
 register(Action("people", read=True, run=people))
 register(Action("groups", read=True, run=groups))
 register(
-    Action("group-members", read=True, run=group_members, input=schema(["group"], group=GROUP))
+    Action(
+        "group-members", read=True, run=group_members, input=schema(["group"], group=EXISTING_GROUP)
+    )
 )
 register(Action("dns-records", read=True, run=dns_records))
 register(Action("hosts", read=True, run=hosts))
@@ -340,9 +351,22 @@ def _switch(client: Client, method: str, uid: str, already: str) -> bool:
     return True
 
 
+def _locked(client: Client, uid: str) -> bool:
+    return flag(client.call("user_show", [uid], {"all": True})["result"], "nsaccountlock")
+
+
+def _read_back_lock(client: Client, uid: str, locked: bool) -> None:
+    """The Directory said yes; check it really is so (a lagging replica or a plugin can
+    answer without carrying the change out)."""
+    if _locked(client, uid) != locked:
+        state = "still not locked" if locked else "still locked"
+        raise IpaError(f"The Directory answered, but {uid} is {state}.")
+
+
 def person_lock(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
     uid = _lockable(data, ctx)
     changed = _switch(client, "user_disable", uid, "AlreadyInactive")
+    _read_back_lock(client, uid, True)
     return {"uid": uid, "locked": True, "changed": changed}
 
 
@@ -352,6 +376,7 @@ def person_unlock_effect(data: dict[str, Any], ctx: Context) -> str:
 
 def person_unlock(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
     changed = _switch(client, "user_enable", data["uid"], "AlreadyActive")
+    _read_back_lock(client, data["uid"], False)
     return {"uid": data["uid"], "locked": False, "changed": changed}
 
 
@@ -370,6 +395,13 @@ def _membership(client: Client, method: str, data: dict[str, Any], done: str) ->
         )
     if failed and not reasons:
         raise IpaError(f"The Directory refused {data['uid']} for the group {data['group']}.")
+    shown = client.call("group_show", [data["group"]], {"no_members": False})["result"]
+    member = data["uid"] in many(shown, "member_user")
+    if member != (done == "member"):
+        state = "still in" if member else "still not in"
+        raise IpaError(
+            f"The Directory answered, but {data['uid']} is {state} the group {data['group']}."
+        )
     return {"group": data["group"], "uid": data["uid"], done: True, "changed": not failed}
 
 
@@ -446,7 +478,7 @@ register(
         run=group_add_member,
         effect=group_add_member_effect,
         role="operator",
-        input=schema(["group", "uid"], group=GROUP, uid=USER),
+        input=schema(["group", "uid"], group=EXISTING_GROUP, uid=USER),
     )
 )
 register(
@@ -456,7 +488,7 @@ register(
         run=group_remove_member,
         effect=group_remove_member_effect,
         role="operator",
-        input=schema(["group", "uid"], group=GROUP, uid=USER),
+        input=schema(["group", "uid"], group=EXISTING_GROUP, uid=USER),
     )
 )
 register(
