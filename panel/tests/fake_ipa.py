@@ -246,7 +246,11 @@ class FakeIPA:
         uids = sorted(self.users)
         if options.get("pkey_only"):
             return self._found([{"uid": [u]} for u in uids], options)
-        return self._found([self._user_entry(u, options) for u in uids], options)
+        found = [self._user_entry(u, options) for u in uids]
+        if not options.get("all"):
+            # Like FreeIPA: a search lists memberships only with all.
+            found = [{k: v for k, v in e.items() if not k.startswith("memberof")} for e in found]
+        return self._found(found, options)
 
     def cmd_user_add(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
         [uid] = args
