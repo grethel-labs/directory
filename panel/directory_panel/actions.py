@@ -184,7 +184,8 @@ def status(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]
 
 
 def people(client: Client, data: dict[str, Any], ctx: Context) -> list[dict[str, Any]]:
-    answer = client.call("user_find", [], {"no_members": False, "sizelimit": ROWS})
+    # A search lists memberships only with all.
+    answer = client.call("user_find", [], {"all": True, "no_members": False, "sizelimit": ROWS})
     return [
         {
             "uid": first(user, "uid"),
