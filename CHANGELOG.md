@@ -8,6 +8,7 @@ keeps the history before that.
 
 ## Unreleased
 
+- Directory panel adapter 0.1.1: the panel with the fixed list of people; the adapter's version goes up with every change, so that OpsTend offers it as an update.
 - Directory panel: the list of people shows each person's groups again; FreeIPA's search lists memberships only with `all`.
 - Directory panel adapter: a check without a port, `directory-panel --version` in the running container, so that its draft can pass an OpsTend sandbox and be approved.
 - Directory panel adapter: OpsTend builds the panel image from this repository at a fixed commit until a release names a signed image by digest.
