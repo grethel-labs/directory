@@ -207,8 +207,13 @@ def test_person_add_returns_the_first_password_only_in_its_secret_key() -> None:
     envelope, code = run(ipa, "person-add", new)
     assert code == 0
     [password] = ipa.random_passwords
-    assert envelope["data"] == {"uid": "carol", "name": "Carol Example", "password": password}
-    assert ACTIONS["person-add"].secret == ("password",)
+    assert envelope["data"] == {
+        "uid": "carol",
+        "name": "Carol Example",
+        "delivery": "password",
+        "password": password,
+    }
+    assert ACTIONS["person-add"].secret == ("password", "link")
     assert ipa.users["carol"]["mail"] == "carol@example.org"
     method, args, options = ipa.calls[-1]
     assert (method, args) == ("user_add", ["carol"])

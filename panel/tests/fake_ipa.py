@@ -230,6 +230,8 @@ class FakeIPA:
                                  "dn": f"uid={uid},cn=users,cn=accounts,{BASE_DN}"}  # fmt: skip
         if user["mail"]:
             entry["mail"] = [user["mail"]]
+        if user.get("userclass"):
+            entry["userclass"] = list(user["userclass"])
         if not options.get("no_members", True):
             groups = sorted(g for g, d in self.groups.items() if uid in d.get("member_user", []))
             if groups:
@@ -258,12 +260,27 @@ class FakeIPA:
             raise Refused(4002, "DuplicateEntry", f'user with name "{uid}" already exists')
         mail = (options.get("mail") or [None])[0]
         self.add_user(uid, options["givenname"], options["sn"], mail=mail, groups=["ipausers"])
+        if options.get("userclass"):
+            self.users[uid]["userclass"] = list(options["userclass"])
         entry = self._user_entry(uid, {"no_members": False})
         if options.get("random"):
             password = secrets.token_urlsafe(12)
             self.random_passwords.append(password)
             entry["randompassword"] = password
         return {"result": entry, "value": uid, "summary": f'Added user "{uid}"'}
+
+    def cmd_user_mod(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
+        [uid] = args
+        if uid not in self.users:
+            raise not_found(uid, "user")
+        if "userclass" in options:
+            self.users[uid]["userclass"] = list(options["userclass"])
+        entry = self._user_entry(uid, {"no_members": False})
+        if options.get("random"):
+            password = secrets.token_urlsafe(12)
+            self.random_passwords.append(password)
+            entry["randompassword"] = password
+        return {"result": entry, "value": uid, "summary": f'Modified user "{uid}"'}
 
     def _lock(self, args: list[Any], locked: bool) -> dict[str, Any]:
         [uid] = args

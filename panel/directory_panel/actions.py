@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import base64
 import re
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode, urlsplit
 
 from cryptography import x509
 
@@ -22,9 +24,55 @@ class Refusal(Exception):  # noqa: N818 - a refusal for a person, not a fault
 
 
 @dataclass(frozen=True)
+class Settings:
+    """How a new or reset person gets in (the settings of the adapter)."""
+
+    delivery: str = "password"  # password | link: the default of the form
+    link_hours: float = 72.0  # how long a setup link is valid
+    start_hours: float = 0.0  # how long a start password is valid; 0: until it is changed
+    sign_in_url: str = ""  # https://<sign-in address>: where a setup link points
+
+
+DELIVERIES = ("password", "link")
+FLOW = "/if/flow/opstend-set-password/"  # the flow of the identity service (its contract)
+UNTIL = "opstend-until"  # the deadline marker in a person's FreeIPA `userClass`
+
+
+def _hours(env: Mapping[str, str], name: str, default: float, *, zero: bool) -> float:
+    text = env.get(name, "").strip()
+    if not text:
+        return default
+    try:
+        value = float(text)
+    except ValueError:
+        raise Refusal(f"{name} is {text!r}; it is a number of hours.") from None
+    if value < 0 or (value == 0 and not zero) or value > 24 * 365:
+        raise Refusal(f"{name} is {text!r}; it is a number of hours above 0 and below a year.")
+    return value
+
+
+def settings_from(env: Mapping[str, str]) -> Settings:
+    delivery = env.get("DIRECTORY_PANEL_DEFAULT_DELIVERY", "").strip() or "password"
+    if delivery not in DELIVERIES:
+        raise Refusal(f"DIRECTORY_PANEL_DEFAULT_DELIVERY is {delivery!r}; it is password or link.")
+    return Settings(
+        delivery=delivery,
+        link_hours=_hours(env, "DIRECTORY_PANEL_LINK_HOURS", 72.0, zero=False),
+        start_hours=_hours(env, "DIRECTORY_PANEL_START_PASSWORD_HOURS", 0.0, zero=True),
+        sign_in_url=env.get("DIRECTORY_PANEL_SIGN_IN_URL", "").strip().rstrip("/"),
+    )
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
 class Context:
     own_user: str  # the FreeIPA user this panel signs in as
     directory_host: str = ""  # the Directory server, which the panel never removes
+    settings: Settings = field(default_factory=Settings)
+    clock: Callable[[], datetime] = utc_now
 
 
 @dataclass(frozen=True)
@@ -311,22 +359,117 @@ def _named(data: dict[str, Any]) -> str:
     return f"{data['first']} {data['last']}"
 
 
+def _delivery(data: dict[str, Any], ctx: Context) -> str:
+    """`password` or `link`: what the form said, else the setting; a link needs an address."""
+    way = str(data.get("delivery") or ctx.settings.delivery)
+    if way == "link":
+        parts = urlsplit(ctx.settings.sign_in_url)
+        if parts.scheme != "https" or not parts.netloc or parts.path or parts.query:
+            raise Refusal(
+                "A setup link needs the sign-in address (https://<name>, without a path) in "
+                "the setting DIRECTORY_PANEL_SIGN_IN_URL; it is not set right. "
+                "Choose the start password instead, or set the address."
+            )
+    return way
+
+
+def _until(way: str, ctx: Context) -> datetime | None:
+    hours = ctx.settings.link_hours if way == "link" else ctx.settings.start_hours
+    return ctx.clock() + timedelta(hours=hours) if hours > 0 else None
+
+
+def _stamp(when: datetime) -> str:
+    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _when(way: str, ctx: Context) -> str:
+    hours = ctx.settings.link_hours if way == "link" else ctx.settings.start_hours
+    if hours <= 0:
+        return "with no deadline"
+    return f"valid for {hours:g} hours"
+
+
+def _given(data: dict[str, Any], way: str, ctx: Context) -> str:
+    if way == "link":
+        return f"a setup link (valid for {ctx.settings.link_hours:g} hours), shown once"
+    return f"a one-time start password ({_when(way, ctx)}), shown once"
+
+
+def _issue(
+    entry: dict[str, Any], who: tuple[str, str], way: str, until: datetime | None, ctx: Context
+) -> dict[str, Any]:
+    """What the job shows once: the start password or the setup link, and its deadline."""
+    uid, name = who
+    password = first(entry, "randompassword")
+    if not password:
+        raise IpaError(f"The Directory set {uid} up but gave no start password.")
+    out: dict[str, Any] = {"uid": uid, "name": name, "delivery": way}
+    if way == "link":
+        out["link"] = f"{ctx.settings.sign_in_url}{FLOW}?" + urlencode(
+            {"uid": uid, "code": password}
+        )
+    else:
+        out["password"] = password
+    if until is not None:
+        out["expires"] = _stamp(until)
+    return out
+
+
+def _marker(ctx: Context, until: datetime | None) -> str | None:
+    return None if until is None else f"{UNTIL}={_stamp(until)};issued={_stamp(ctx.clock())}"
+
+
 def person_add_effect(data: dict[str, Any], ctx: Context) -> str:
+    way = _delivery(data, ctx)
     return (
-        f"Add the person {data['uid']} ({_named(data)}) with a one-time first password, "
-        "shown once; the person chooses their own at the first sign-in."
+        f"Add the person {data['uid']} ({_named(data)}) with {_given(data, way, ctx)}; "
+        "the person chooses their own password at the first sign-in."
     )
 
 
 def person_add(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    way = _delivery(data, ctx)
+    until = _until(way, ctx)
     options: dict[str, Any] = {"givenname": data["first"], "sn": data["last"], "random": True}
     if data.get("email"):
         options["mail"] = [data["email"]]
+    if (mark := _marker(ctx, until)) is not None:
+        options["userclass"] = [mark]
     entry = client.call("user_add", [data["uid"]], options)["result"]
-    password = first(entry, "randompassword")
-    if not password:
-        raise IpaError(f"The Directory added {data['uid']} but gave no first password.")
-    return {"uid": data["uid"], "name": _named(data), "password": password}
+    return _issue(entry, (data["uid"], _named(data)), way, until, ctx)
+
+
+def _resettable(data: dict[str, Any], ctx: Context) -> str:
+    uid = str(data["uid"])
+    if uid == ctx.own_user:
+        raise Refusal(f"{uid} is the account of this panel; the panel does not reset it.")
+    if uid in PROTECTED:
+        raise Refusal(f"{uid} cannot be reset through the panel; use FreeIPA itself.")
+    return uid
+
+
+def person_reset_effect(data: dict[str, Any], ctx: Context) -> str:
+    uid = _resettable(data, ctx)
+    way = _delivery(data, ctx)
+    return (
+        f"Reset the password of {uid}: the old password and every old link stop working; "
+        f"the person gets {_given(data, way, ctx)} and chooses their own at the next sign-in."
+    )
+
+
+def person_reset(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    uid = _resettable(data, ctx)
+    way = _delivery(data, ctx)
+    until = _until(way, ctx)
+    shown = client.call("user_show", [uid], {"all": True})["result"]
+    classes = [c for c in many(shown, "userclass") if not c.startswith(f"{UNTIL}=")]
+    wanted = [*classes, *([mark] if (mark := _marker(ctx, until)) else [])]
+    options: dict[str, Any] = {"random": True}
+    if wanted != many(shown, "userclass"):
+        options["userclass"] = wanted  # ours replaced, the others kept
+    entry = client.call("user_mod", [uid], options)["result"]
+    name = " ".join(n for n in (first(shown, "givenname"), first(shown, "sn")) if n) or uid
+    return _issue(entry, (uid, name), way, until, ctx)
 
 
 def _lockable(data: dict[str, Any], ctx: Context) -> str:
@@ -498,6 +641,7 @@ def group_add(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, A
 NAME = {"type": "string", "minLength": 1, "maxLength": 64}
 EMAIL = {"type": "string", "title": "Email", "pattern": "^[^@\\s]+@[^@\\s]+$", "maxLength": 254}
 DESCRIPTION = {"type": "string", "title": "Description", "maxLength": 200}
+DELIVERY = {"type": "string", "title": "How the person gets in", "enum": list(DELIVERIES)}
 register(
     Action(
         "person-add",
@@ -505,14 +649,26 @@ register(
         run=person_add,
         effect=person_add_effect,
         role="operator",
-        secret=("password",),
+        secret=("password", "link"),
         input=schema(
             ["uid", "first", "last"],
             uid=USER,
             first={**NAME, "title": "First name"},
             last={**NAME, "title": "Last name"},
             email=EMAIL,
+            delivery=DELIVERY,
         ),
+    )
+)
+register(
+    Action(
+        "person-reset",
+        read=False,
+        run=person_reset,
+        effect=person_reset_effect,
+        role="operator",
+        secret=("password", "link"),
+        input=schema(["uid"], uid=USER, delivery=DELIVERY),
     )
 )
 register(

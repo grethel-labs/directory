@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-KNOWN = {"type", "title", "pattern", "minLength", "maxLength"}
+KNOWN = {"type", "title", "pattern", "minLength", "maxLength", "enum"}
 OBJECT = {"type", "additionalProperties", "required", "properties"}
 
 
@@ -37,6 +37,8 @@ def problems(schema: dict[str, Any], value: Any) -> list[str]:
             out.append(f"{name} is too short.")
         if "maxLength" in rule and len(text) > rule["maxLength"]:
             out.append(f"{name} is too long.")
+        if "enum" in rule and text not in rule["enum"]:
+            out.append(f"{name} is none of {', '.join(rule['enum'])}.")
         if "pattern" in rule and not re.search(rule["pattern"], text):
             out.append(f"{name} does not have the expected form.")
     return out
