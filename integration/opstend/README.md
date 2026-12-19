@@ -51,7 +51,7 @@ The Directory appears in the OpsTend web app through OpsTend's panel standard (p
 | People | user name, name, email, locked, direct groups | lock, unlock (operator), add a person (operator) |
 | Groups | name, description, number of direct members, people, nested groups | add or remove a person (operator), add a group (admin) |
 | DNS | zone, name, type and value of every record; records OpsTend made are marked | — |
-| Hosts | host name, enrolled (has a keytab), waiting for enrollment (one-time password set), operating system | — |
+| Hosts | host name, enrolled (has a keytab), waiting for enrollment (one-time password set), operating system | add a host (operator; a one-time password for the machine, shown once), remove a host (operator) |
 
 **What account it gets.** The adapter uses the Directory slot with `scope: manage`, which a person approves in the install preview. OpsTend then makes a FreeIPA user `opstend-<application>`. Its role `OpsTend <application>` holds the privileges *User Administrators* and *Group Administrators* plus read access to DNS and hosts. OpsTend gives the container these variables:
 
@@ -78,3 +78,5 @@ The panel signs in at `/ipa/session/login_password` and calls `/ipa/session/json
 **Image.** `ghcr.io/grethel-labs/directory-panel:<version>` for linux/amd64 and linux/arm64. It is built from [panel/Containerfile](../../panel/Containerfile) and runs as user 10001 on a read-only root file system. It has no port: the service only waits (`directory-panel idle`) and OpsTend runs the actions in it. Its check is the command `directory-panel --version` in the running container, which needs no Directory, so the panel can pass a sandbox. A release pushes the image, signs it with cosign and attaches its SBOM and build provenance. Pull requests build and start it for both architectures without pushing.
 
 **Development.** In `panel/`, `uv sync --locked`, then `uv run pytest`, `uv run ruff check .` and `uv run mypy`. The tests run every action against a fake FreeIPA JSON-RPC server (`panel/tests/fake_ipa.py`). They also check that the adapter declares exactly the actions, roles, secret keys and input schemas of the code, and that every panel text has a German translation. CI also runs OpsTend's `opstend panel check` on the adapter once OpsTend's main branch has it. Until then the step is skipped and says so.
+
+**Hosts for machines that join.** `host-add` makes a host entry with `ipa host-add --random --force` and shows the one-time password once (secret field `otp`); the machine joins with `ipa-client-install --password`. `host-remove` deletes the entry again (`host_del`, read back with `host_show`). The panel refuses to remove the Directory server it talks to. Both need FreeIPA privileges the account of `scope: manage` has to hold (*Host Enrollment* to add, *Host Administrators* to delete); until OpsTend's role carries them, FreeIPA's refusal is shown in its own words.

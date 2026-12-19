@@ -378,6 +378,31 @@ class FakeIPA:
             raise not_found(fqdn, "host")
         return {"result": {"fqdn": [fqdn], **self.hosts[fqdn]}, "value": fqdn, "summary": None}
 
+    def cmd_host_add(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
+        [fqdn] = args
+        if fqdn in self.hosts:
+            raise Refused(4002, "DuplicateEntry", f'host with name "{fqdn}" already exists')
+        if not options.get("force") and fqdn.split(".", 1)[1] + "." not in self.zones:
+            raise Refused(
+                4001,
+                "DNSNotARecordError",
+                f"Host '{fqdn}' does not have corresponding DNS A/AAAA record",
+            )
+        self.hosts[fqdn] = {"has_keytab": False, "has_password": bool(options.get("random"))}
+        entry: dict[str, Any] = {"fqdn": [fqdn], **self.hosts[fqdn]}
+        if options.get("random"):
+            password = secrets.token_urlsafe(12)
+            self.random_passwords.append(password)
+            entry["randompassword"] = password
+        return {"result": entry, "value": fqdn, "summary": f'Added host "{fqdn}"'}
+
+    def cmd_host_del(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
+        [fqdn] = args
+        if fqdn not in self.hosts:
+            raise not_found(fqdn, "host")
+        del self.hosts[fqdn]
+        return {"result": {"failed": []}, "value": [fqdn], "summary": f'Deleted host "{fqdn}"'}
+
     def cmd_batch(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
         results = []
         for call in args:
