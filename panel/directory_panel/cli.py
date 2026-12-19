@@ -14,6 +14,7 @@ import signal
 import sys
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -50,7 +51,8 @@ def context(env: Mapping[str, str]) -> Context:
             "The Directory is not connected to this panel yet: "
             f"{', '.join(missing)} missing. OpsTend connects it (uses: directory, scope manage)."
         )
-    return Context(own_user=user_from_dn(env[ENV_BIND_DN]))
+    host = urlsplit(env[ENV_URL]).hostname or ""
+    return Context(own_user=user_from_dn(env[ENV_BIND_DN]), directory_host=host.lower())
 
 
 def execute(

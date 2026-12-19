@@ -331,3 +331,92 @@ def test_a_session_that_ends_during_an_action_is_renewed_once() -> None:
     ipa.expire = 1
     ok(ipa, "person-lock", {"uid": "alice"})
     assert ipa.logins == 2
+
+
+# Hosts -------------------------------------------------------------------------------
+
+
+def test_host_add_gives_a_one_time_password_only_in_its_secret_key() -> None:
+    ipa = FakeIPA.sample()
+    new = {"fqdn": "ws-main.example.org"}
+    preview, code = run(ipa, "host-add", new, preview=True)
+    assert code == 0
+    assert "ws-main.example.org" in preview["effect"]
+    assert "ws-main.example.org" not in ipa.hosts
+    envelope, code = run(ipa, "host-add", new)
+    assert code == 0
+    [otp] = ipa.random_passwords
+    assert envelope["data"] == {"fqdn": "ws-main.example.org", "otp": otp}
+    assert ACTIONS["host-add"].secret == ("otp",)
+    assert ACTIONS["host-add"].role == "operator"
+    assert ipa.hosts["ws-main.example.org"] == {"has_keytab": False, "has_password": True}
+    method, args, options = ipa.calls[-1]
+    assert (method, args) == ("host_add", ["ws-main.example.org"])
+    assert options == {"random": True, "force": True}  # the VM is not in DNS before it joins
+    listed = ok(ipa, "hosts")
+    assert {
+        k: v
+        for r in listed
+        if r["fqdn"] == "ws-main.example.org"
+        for k, v in r.items()
+        if k in ("fqdn", "enrolled", "waiting")
+    } == {"fqdn": "ws-main.example.org", "enrolled": False, "waiting": True}
+
+
+def test_host_add_of_a_taken_name_says_what_freeipa_said() -> None:
+    said = refused(FakeIPA.sample(), "host-add", {"fqdn": "client.example.org"})
+    assert said == 'host with name "client.example.org" already exists'
+
+
+def test_host_add_without_the_privilege_shows_freeipa_s_words() -> None:
+    ipa = FakeIPA.sample()
+    ipa.refuse["host_add"] = (
+        2100,
+        "ACIError",
+        "Insufficient access: Insufficient 'add' privilege to add the entry",
+    )
+    assert refused(ipa, "host-add", {"fqdn": "ws-x.example.org"}).startswith("Insufficient access")
+
+
+def test_host_add_answer_without_a_password_is_an_error() -> None:
+    ipa = FakeIPA.sample()
+    ipa.ignore.add("host_add")
+    assert "no one-time password" in refused(ipa, "host-add", {"fqdn": "ws-y.example.org"})
+
+
+def test_host_remove() -> None:
+    ipa = FakeIPA.sample()
+    assert ok(ipa, "host-remove", {"fqdn": "client.example.org"}) == {
+        "fqdn": "client.example.org",
+        "removed": True,
+    }
+    assert "client.example.org" not in ipa.hosts
+    assert ACTIONS["host-remove"].role == "operator"
+    method, args, _options = ipa.calls[-1]
+    assert (method, args) == ("host_show", ["client.example.org"])  # read back: it is gone
+    assert ("host_del", ["client.example.org"], {"updatedns": False}) in ipa.calls
+    assert ok(ipa, "host-remove", {"fqdn": "client.example.org"}) == {
+        "fqdn": "client.example.org",
+        "removed": True,
+        "changed": False,
+    }  # already gone
+
+
+def test_the_directory_server_cannot_be_removed_through_the_panel() -> None:
+    ipa = FakeIPA.sample()
+    assert "cannot be removed" in refused(ipa, "host-remove", {"fqdn": "ipa.example.org"})
+    assert "ipa.example.org" in ipa.hosts
+    _preview, code = run(ipa, "host-remove", {"fqdn": "ipa.example.org"}, preview=True)
+    assert code == 1
+
+
+def test_host_names_are_checked() -> None:
+    for bad in (
+        "ws-main",
+        "WS.example.org",
+        "a b.example.org",
+        "ws..example.org",
+        "-ws.example.org",
+    ):
+        _envelope, code = run(FakeIPA.sample(), "host-add", {"fqdn": bad})
+        assert code == 1, bad
