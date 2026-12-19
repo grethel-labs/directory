@@ -41,7 +41,7 @@ services:
 build:
   repository: https://github.com/grethel-labs/directory
   # A commit of main whose panel/ is the one this file describes.
-  commit: "90095bad2b52b0aec3eaeb9d6edc04b7640d5109"
+  commit: "0dd7703a6c4d71ebbd7cb8722bbc301ce4361c2d"
   # The panel's Python packages, installed exactly as locked in panel/uv.lock.
   egress_hosts: [pypi.org, files.pythonhosted.org]
 
