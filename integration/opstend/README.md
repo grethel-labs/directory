@@ -48,10 +48,33 @@ The Directory appears in the OpsTend web app through OpsTend's panel standard (p
 | Page | What it shows | What can be done there |
 | --- | --- | --- |
 | Overview | realm, server, FreeIPA version, numbers of people, groups, hosts and DNS records, expiry of the CA certificate, replication topology in order | — |
-| People | user name, name, email, locked, direct groups | lock, unlock (operator), add a person (operator) |
+| People | user name, name, email, locked, direct groups | lock, unlock, add a person, reset a password (operator) |
 | Groups | name, description, number of direct members, people, nested groups | add or remove a person (operator), add a group (admin) |
 | DNS | zone, name, type and value of every record; records OpsTend made are marked | — |
 | Hosts | host name, enrolled (has a keytab), waiting for enrollment (one-time password set), operating system | add a host (operator; a one-time password for the machine, shown once), remove a host (operator) |
+
+**How a person gets in.** *Add a person* and *Reset the password* hand out either a **start
+password** (the default) or a **setup link**, shown once in the result of the job and never
+stored or logged. The form can choose the other way; the settings of the adapter choose the
+default.
+
+| Setting | Variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `default_delivery` | `DIRECTORY_PANEL_DEFAULT_DELIVERY` | `password` | `password` or `link`: what the form offers first |
+| `link_hours` | `DIRECTORY_PANEL_LINK_HOURS` | `72` | how long a setup link is valid |
+| `start_password_hours` | `DIRECTORY_PANEL_START_PASSWORD_HOURS` | `0` | how long a start password is valid; 0 until it is changed |
+| `sign_in_url` | `DIRECTORY_PANEL_SIGN_IN_URL` | | `https://<sign-in name>` of the identity service; a link needs it |
+
+FreeIPA marks a password an administrator set as expired. The identity service
+([identity](https://github.com/grethel-labs/identity)) then makes the person choose a new
+password before the second factor, as the person's own change checked by FreeIPA's password
+policy, so the new password is not expired. The link is
+`<sign-in address>/if/flow/opstend-set-password/?uid=<name>&code=<start password>`: it
+carries the start password, so it is used up with the first change and a reset (a new start
+password) ends every earlier link. A deadline is written into the person's entry as
+`userClass` `opstend-until=<UTC>;issued=<UTC>`, which the identity service reads; after it
+the start password and the link are refused. The address of a link can end up in the log of
+a web server in front of the sign-in; the link is valid once and for a limited time.
 
 **What account it gets.** The adapter uses the Directory slot with `scope: manage`, which a person approves in the install preview. OpsTend then makes a FreeIPA user `opstend-<application>`. Its role `OpsTend <application>` holds the privileges *User Administrators* and *Group Administrators*, read access to DNS and hosts, and the right to add and remove hosts that join (*OpsTend applications: add and remove hosts*). OpsTend gives the container these variables:
 

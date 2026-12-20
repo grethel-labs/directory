@@ -9,10 +9,11 @@ id: directory-panel
 name: Directory panel
 # Raise it with every change of this file: OpsTend offers a running panel only a higher
 # version, through a sandbox and a person's approval again.
-version: "0.2.0"
+version: "0.3.0"
 description: >-
   Shows the people, groups, DNS records and enrolled hosts of the Directory (FreeIPA)
-  in OpsTend, adds, locks and unlocks people and changes group members.
+  in OpsTend, adds people with a start password or a setup link, resets their passwords,
+  locks and unlocks them and changes group members.
 category: system
 homepage: https://github.com/grethel-labs/directory
 
@@ -41,11 +42,47 @@ services:
 build:
   repository: https://github.com/grethel-labs/directory
   # A commit of main whose panel/ is the one this file describes.
-  commit: "0dd7703a6c4d71ebbd7cb8722bbc301ce4361c2d"
+  commit: "54769902aefdd198ec5bb5373f09fe9c9ba4d485"
   # The panel's Python packages, installed exactly as locked in panel/uv.lock.
   egress_hosts: [pypi.org, files.pythonhosted.org]
 
 resources: {cpus: 0.25, memory_mb: 128, storage_gb: 1}
+
+# How a new or reset person gets in. The panel hands out a start password or a setup
+# link; the identity service (authentik) makes the person choose their own password
+# at the first sign-in.
+settings:
+  - name: default_delivery
+    label: How a new or reset person gets in
+    type: select
+    options: [password, link]
+    default: password
+    env: DIRECTORY_PANEL_DEFAULT_DELIVERY
+    service: panel
+    help: >-
+      password: a one-time start password, shown once; link: a one-time setup link where
+      the person only chooses their own password. The form can choose the other way.
+  - name: link_hours
+    label: How long a setup link is valid (hours)
+    type: number
+    default: 72
+    env: DIRECTORY_PANEL_LINK_HOURS
+    service: panel
+    help: After that the link is refused; reset the person's password for a new one.
+  - name: start_password_hours
+    label: How long a start password is valid (hours, 0 = until it is changed)
+    type: number
+    default: 0
+    env: DIRECTORY_PANEL_START_PASSWORD_HOURS
+    service: panel
+  - name: sign_in_url
+    label: Sign-in address of the identity service (for setup links)
+    type: string
+    env: DIRECTORY_PANEL_SIGN_IN_URL
+    service: panel
+    help: >-
+      With https:// and without a path (https://<sign-in name>). Needed for
+      setup links only.
 
 # No port to ask: OpsTend runs this command in the running container (its Podman health
 # check) in the sandbox, after installing and while it runs; exit code 0 passes. It
@@ -108,13 +145,14 @@ actions:
   - id: person-add
     label: Add a person
     help: >-
-      Makes a person with a one-time first password, shown once. The person chooses their
-      own password at the first sign-in.
+      Makes a person with a one-time start password (the default) or a one-time setup
+      link, shown once. The person chooses their own password at the first sign-in; a
+      link is used up with it and ends after its deadline.
     service: panel
     command: [directory-panel, person-add]
     role: operator
     preview: true
-    secret: [password]
+    secret: [password, link]
     input:
       type: object
       additionalProperties: false
@@ -124,6 +162,26 @@ actions:
         first: {type: string, title: First name, minLength: 1, maxLength: 64}
         last: {type: string, title: Last name, minLength: 1, maxLength: 64}
         email: {type: string, title: Email, pattern: "^[^@\\s]+@[^@\\s]+$", maxLength: 254}
+        delivery: {type: string, title: How the person gets in, enum: [password, link]}
+  - id: person-reset
+    label: Reset a password
+    help: >-
+      Gives the person a new one-time start password (the default) or setup link, shown
+      once. The old password and every old link stop working; the person chooses their
+      own password at the next sign-in. Not for this panel's account, administrators or
+      the accounts of applications.
+    service: panel
+    command: [directory-panel, person-reset]
+    role: operator
+    preview: true
+    secret: [password, link]
+    input:
+      type: object
+      additionalProperties: false
+      required: [uid]
+      properties:
+        uid: {type: string, title: User name, pattern: "^[a-z_][a-z0-9_.-]{0,31}$"}
+        delivery: {type: string, title: How the person gets in, enum: [password, link]}
   - id: person-lock
     label: Lock a person
     help: >-
@@ -268,6 +326,7 @@ panel:
           row_actions:
             - {action: person-lock, label: Lock, args: {uid: uid}}
             - {action: person-unlock, label: Unlock, args: {uid: uid}}
+            - {action: person-reset, label: Reset the password, args: {uid: uid}}
         - type: actions
           actions:
             - {action: person-add, label: Add a person}
@@ -382,6 +441,8 @@ panel:
       "Operating system": "Betriebssystem"
       "First name": "Vorname"
       "Last name": "Nachname"
+      "Reset the password": "Passwort zurücksetzen"
+      "How the person gets in": "Wie die Person hineinkommt"
 
 notes:
   - >-
@@ -389,9 +450,11 @@ notes:
     opstend-<application> with a role of User Administrators, Group Administrators and
     read access to DNS and hosts. Locking that account or admin is refused by the panel.
   - >-
-    A new person's one-time first password is shown once, in the result of the job; it
-    is never stored or logged. FreeIPA asks the person for a new password at the first
-    sign-in.
+    A new or reset person's one-time start password or setup link is shown once, in the
+    result of the job; it is never stored or logged. The person chooses their own password
+    at the first sign-in (or from the link): the identity service asks for it before the
+    second factor. A deadline, when set, is written into the person's entry (`userClass`),
+    which the identity service reads.
   - >-
     Records OpsTend made in the Directory's DNS are marked when their name carries the
     TXT record "made-by=opstend".

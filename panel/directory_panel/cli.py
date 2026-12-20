@@ -12,14 +12,15 @@ import json
 import os
 import signal
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 
 from directory_panel import __version__
-from directory_panel.actions import ACTIONS, Action, Context, Refusal
+from directory_panel.actions import ACTIONS, Action, Context, Refusal, settings_from, utc_now
 from directory_panel.ipa import Client, IpaError, user_from_dn
 from directory_panel.schema import problems
 
@@ -44,7 +45,7 @@ def failure(message: str) -> dict[str, Any]:
     return {"format": 1, "error": message}
 
 
-def context(env: Mapping[str, str]) -> Context:
+def context(env: Mapping[str, str], clock: Callable[[], datetime] = utc_now) -> Context:
     missing = [name for name in (ENV_URL, ENV_TOKEN, ENV_BIND_DN) if not env.get(name)]
     if missing:
         raise Refusal(
@@ -52,7 +53,12 @@ def context(env: Mapping[str, str]) -> Context:
             f"{', '.join(missing)} missing. OpsTend connects it (uses: directory, scope manage)."
         )
     host = urlsplit(env[ENV_URL]).hostname or ""
-    return Context(own_user=user_from_dn(env[ENV_BIND_DN]), directory_host=host.lower())
+    return Context(
+        own_user=user_from_dn(env[ENV_BIND_DN]),
+        directory_host=host.lower(),
+        settings=settings_from(env),
+        clock=clock,
+    )
 
 
 def execute(
@@ -62,6 +68,7 @@ def execute(
     *,
     actions: Mapping[str, Action] = ACTIONS,
     transport: httpx.BaseTransport | None = None,
+    clock: Callable[[], datetime] = utc_now,
 ) -> tuple[dict[str, Any], int]:
     """Run one action; the envelope and the exit code."""
     action = actions.get(name)
@@ -77,7 +84,7 @@ def execute(
     elif data != {}:
         return failure("This action takes no input."), 1
     try:
-        ctx = context(env)
+        ctx = context(env, clock)
         if env.get(ENV_PREVIEW) == "1":
             if action.effect is None:
                 return {"format": 1, "effect": "Reads only; changes nothing."}, 0
