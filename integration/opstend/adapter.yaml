@@ -9,7 +9,7 @@ id: directory-panel
 name: Directory panel
 # Raise it with every change of this file: OpsTend offers a running panel only a higher
 # version, through a sandbox and a person's approval again.
-version: "0.2.0"
+version: "0.3.0"
 description: >-
   Shows the people, groups, DNS records and enrolled hosts of the Directory (FreeIPA)
   in OpsTend, adds people with a start password or a setup link, resets their passwords,
@@ -168,8 +168,8 @@ actions:
     help: >-
       Gives the person a new one-time start password (the default) or setup link, shown
       once. The old password and every old link stop working; the person chooses their
-      own password at the next sign-in. The account of this panel, admin, the Directory's
-      administrators and the accounts of applications cannot be reset here.
+      own password at the next sign-in. Not for this panel's account, administrators or
+      the accounts of applications.
     service: panel
     command: [directory-panel, person-reset]
     role: operator
