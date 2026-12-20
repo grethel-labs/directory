@@ -9,7 +9,7 @@ id: directory-panel
 name: Directory panel
 # Raise it with every change of this file: OpsTend offers a running panel only a higher
 # version, through a sandbox and a person's approval again.
-version: "0.1.1"
+version: "0.2.0"
 description: >-
   Shows the people, groups, DNS records and enrolled hosts of the Directory (FreeIPA)
   in OpsTend, adds, locks and unlocks people and changes group members.
@@ -41,7 +41,7 @@ services:
 build:
   repository: https://github.com/grethel-labs/directory
   # A commit of main whose panel/ is the one this file describes.
-  commit: "90095bad2b52b0aec3eaeb9d6edc04b7640d5109"
+  commit: "0dd7703a6c4d71ebbd7cb8722bbc301ce4361c2d"
   # The panel's Python packages, installed exactly as locked in panel/uv.lock.
   egress_hosts: [pypi.org, files.pythonhosted.org]
 
@@ -152,6 +152,37 @@ actions:
       required: [uid]
       properties:
         uid: {type: string, title: User name, pattern: "^[a-z_][a-z0-9_.-]{0,31}$"}
+  - id: host-add
+    label: Add a host
+    help: >-
+      Makes the entry of a machine that is about to join the Directory, with a one-time
+      password, shown once. The machine uses it once, at its first enrollment.
+    service: panel
+    command: [directory-panel, host-add]
+    role: operator
+    preview: true
+    secret: [otp]
+    input:
+      type: object
+      additionalProperties: false
+      required: [fqdn]
+      properties:
+        fqdn: {type: string, title: Host name, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,6}$", maxLength: 253}
+  - id: host-remove
+    label: Remove a host
+    help: >-
+      Removes the host's entry: the machine is no longer part of the Directory. The
+      Directory server itself cannot be removed here.
+    service: panel
+    command: [directory-panel, host-remove]
+    role: operator
+    preview: true
+    input:
+      type: object
+      additionalProperties: false
+      required: [fqdn]
+      properties:
+        fqdn: {type: string, title: Host name, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,6}$", maxLength: 253}
   - id: group-add-member
     label: Add a person to a group
     help: Makes the person a direct member of the group.
@@ -303,6 +334,11 @@ panel:
             - {key: waiting, label: Waits for enrollment, format: bool}
             - {key: os, label: Operating system}
             - {key: description, label: Description}
+          row_actions:
+            - {action: host-remove, label: Remove, args: {fqdn: fqdn}}
+        - type: actions
+          actions:
+            - {action: host-add, label: Add a host}
   texts:
     de:
       "Overview": "Übersicht"
@@ -339,6 +375,8 @@ panel:
       "Value": "Wert"
       "Made by OpsTend": "Von OpsTend angelegt"
       "Host name": "Hostname"
+      "Add a host": "Host hinzufügen"
+      "Remove": "Entfernen"
       "Enrolled": "Eingebunden"
       "Waits for enrollment": "Wartet auf Einbindung"
       "Operating system": "Betriebssystem"

@@ -24,6 +24,7 @@ class Refusal(Exception):  # noqa: N818 - a refusal for a person, not a fault
 @dataclass(frozen=True)
 class Context:
     own_user: str  # the FreeIPA user this panel signs in as
+    directory_host: str = ""  # the Directory server, which the panel never removes
 
 
 @dataclass(frozen=True)
@@ -381,6 +382,68 @@ def person_unlock(client: Client, data: dict[str, Any], ctx: Context) -> dict[st
     return {"uid": data["uid"], "locked": False, "changed": changed}
 
 
+FQDN = {
+    "type": "string",
+    "title": "Host name",
+    "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,6}$",
+    "maxLength": 253,
+}
+HOST_NAME = re.compile(str(FQDN["pattern"]))
+
+
+def _fqdn(data: dict[str, Any]) -> str:
+    fqdn = str(data.get("fqdn", ""))
+    if not HOST_NAME.fullmatch(fqdn) or len(fqdn) > 253:
+        raise Refusal(f"{fqdn!r} is not a fully qualified host name in lower case.")
+    return fqdn
+
+
+def host_add_effect(data: dict[str, Any], ctx: Context) -> str:
+    return (
+        f"Add the host {_fqdn(data)} with a one-time password, shown once; the machine uses it "
+        "once to join the Directory."
+    )
+
+
+def host_add(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    fqdn = _fqdn(data)
+    # force: a machine that is about to join has no DNS record yet.
+    answer = client.call("host_add", [fqdn], {"random": True, "force": True})
+    entry = answer.get("result")
+    password = first(entry, "randompassword") if isinstance(entry, dict) else ""
+    if not password:
+        raise IpaError(f"The Directory added {fqdn} but gave no one-time password.")
+    return {"fqdn": fqdn, "otp": password}
+
+
+def host_remove_effect(data: dict[str, Any], ctx: Context) -> str:
+    fqdn = _fqdn(data)
+    if fqdn == ctx.directory_host:
+        raise Refusal(
+            f"{fqdn} is the Directory server itself and cannot be removed through the panel."
+        )
+    return f"Remove the host {fqdn}: it is no longer part of the Directory."
+
+
+def host_remove(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    fqdn = _fqdn(data)
+    host_remove_effect(data, ctx)
+    try:
+        client.call("host_show", [fqdn])
+    except IpaError as exc:
+        if exc.name == "NotFound":
+            return {"fqdn": fqdn, "removed": True, "changed": False}
+        raise
+    client.call("host_del", [fqdn], {"updatedns": False})
+    try:
+        client.call("host_show", [fqdn])
+    except IpaError as exc:
+        if exc.name == "NotFound":
+            return {"fqdn": fqdn, "removed": True}
+        raise
+    raise IpaError(f"The Directory answered, but {fqdn} is still there.")
+
+
 # FreeIPA's reasons (baseldap) when a member is already there or not there.
 ALREADY = {"This entry is already a member", "This entry is not a member"}
 
@@ -490,6 +553,27 @@ register(
         effect=group_remove_member_effect,
         role="operator",
         input=schema(["group", "uid"], group=EXISTING_GROUP, uid=USER),
+    )
+)
+register(
+    Action(
+        "host-add",
+        read=False,
+        run=host_add,
+        effect=host_add_effect,
+        role="operator",
+        secret=("otp",),
+        input=schema(["fqdn"], fqdn=FQDN),
+    )
+)
+register(
+    Action(
+        "host-remove",
+        read=False,
+        run=host_remove,
+        effect=host_remove_effect,
+        role="operator",
+        input=schema(["fqdn"], fqdn=FQDN),
     )
 )
 register(
