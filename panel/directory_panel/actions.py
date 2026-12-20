@@ -83,6 +83,9 @@ class Action:
     # Changing actions: the one sentence for the job's preview (OPSTEND_PREVIEW=1). It
     # checks the input like `run` would, without asking the Directory.
     effect: Callable[[dict[str, Any], Context], str] | None = None
+    # Changing actions: refusals that need to read the Directory (never change it). They
+    # run in the preview as well as before `run`, so the preview shows them too.
+    check: Callable[[Client, dict[str, Any], Context], None] | None = None
     input: dict[str, Any] | None = None
     role: str | None = None  # operator | admin, for changing actions
     secret: tuple[str, ...] = ()
@@ -99,9 +102,11 @@ BATCH = 200  # commands in one `batch` request
 # Never locked through the panel: FreeIPA's administrator and OpsTend's own account,
 # without which OpsTend can no longer manage the Directory (or this panel's account).
 PROTECTED = frozenset({"admin", "opstend"})
-# Never reset through the panel: members of these groups (OpsTend's applications, the
-# Directory's administrators).
-UNRESETTABLE_GROUPS = frozenset({"opstend-applications", "admins"})
+# Groups that carry the Directory's rights without a role: OpsTend's applications (whose
+# role is given to the group), FreeIPA's administrators, trust administrators and the
+# old `editors`. The panel neither changes who is in them (directly or through a nested
+# group) nor resets their members; a group or person holding any FreeIPA role neither.
+PRIVILEGED_GROUPS = frozenset({"opstend-applications", "admins", "trust admins", "editors"})
 # A name whose TXT records hold this was made by OpsTend (see integration/opstend/README.md).
 MARK = "made-by=opstend"
 
@@ -460,19 +465,40 @@ def person_reset_effect(data: dict[str, Any], ctx: Context) -> str:
     )
 
 
+def _rights(entry: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The privileged groups and the FreeIPA roles an entry is in, directly or not."""
+    groups = {*many(entry, "memberof_group"), *many(entry, "memberofindirect_group")}
+    roles = {*many(entry, "memberof_role"), *many(entry, "memberofindirect_role")}
+    privileged = {g for g in groups if g.strip().lower() in PRIVILEGED_GROUPS}
+    return sorted(privileged), sorted(roles)
+
+
+def _no_rights(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    """The person, unless they hold rights in the Directory. A reset hands the password to
+    the operator: never the account of an application or a person with rights."""
+    uid = _resettable(data, ctx)
+    shown: dict[str, Any] = client.call("user_show", [uid], {"all": True, "no_members": False})[
+        "result"
+    ]
+    privileged, roles = _rights(shown)
+    if privileged or roles:
+        held = ", ".join([*(f"group {g}" for g in privileged), *(f"role {r}" for r in roles)])
+        raise Refusal(
+            f"{uid} holds rights in the Directory ({held}): an administrator or the account "
+            "of an application; the panel does not reset it. Use FreeIPA itself."
+        )
+    return shown
+
+
+def person_reset_check(client: Client, data: dict[str, Any], ctx: Context) -> None:
+    _no_rights(client, data, ctx)
+
+
 def person_reset(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
     uid = _resettable(data, ctx)
     way = _delivery(data, ctx)
     until = _until(way, ctx)
-    shown = client.call("user_show", [uid], {"all": True, "no_members": False})["result"]
-    groups = {*many(shown, "memberof_group"), *many(shown, "memberofindirect_group")}
-    if groups & UNRESETTABLE_GROUPS:
-        # A reset hands the password to the operator: never the account of another
-        # application (its rights, and it would stop) nor an administrator's.
-        raise Refusal(
-            f"{uid} is an administrator or the account of an application; the panel does not "
-            "reset it. Use FreeIPA itself."
-        )
+    shown = _no_rights(client, data, ctx)  # read again: right before the change
     classes = [c for c in many(shown, "userclass") if not c.startswith(f"{UNTIL}=")]
     wanted = [*classes, *([mark] if (mark := _marker(ctx, until)) else [])]
     options: dict[str, Any] = {"random": True}
@@ -623,11 +649,34 @@ def _membership(client: Client, method: str, data: dict[str, Any], done: str) ->
     return {"group": data["group"], "uid": data["uid"], done: True, "changed": not failed}
 
 
+def membership_check(client: Client, data: dict[str, Any], ctx: Context) -> None:
+    """Refuse a group that carries rights: a privileged group, a group inside one (its
+    members are in it too) or a group with a FreeIPA role. Its members are changed in
+    FreeIPA itself, where an administrator signs for it."""
+    named = str(data["group"])
+    reasons: list[str] = []
+    if named.strip().lower() in PRIVILEGED_GROUPS:
+        reasons.append("it is one of its administrative groups")
+    else:
+        shown = client.call("group_show", [named], {"no_members": False})["result"]
+        if first(shown, "cn").strip().lower() in PRIVILEGED_GROUPS:  # the same group, spelt so
+            reasons.append("it is one of its administrative groups")
+        within, roles = _rights(shown)
+        reasons += [f"it is inside {g}" for g in within]
+        reasons += [f"it holds the role {r}" for r in roles]
+    if reasons:
+        raise Refusal(
+            f"The group {named} carries rights in the Directory ({'; '.join(reasons)}); the "
+            "panel does not change its members. Use FreeIPA itself."
+        )
+
+
 def group_add_member_effect(data: dict[str, Any], ctx: Context) -> str:
     return f"Add {data['uid']} to the group {data['group']}."
 
 
 def group_add_member(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    membership_check(client, data, ctx)  # again: right before the change
     return _membership(client, "group_add_member", data, "member")
 
 
@@ -636,6 +685,7 @@ def group_remove_member_effect(data: dict[str, Any], ctx: Context) -> str:
 
 
 def group_remove_member(client: Client, data: dict[str, Any], ctx: Context) -> dict[str, Any]:
+    membership_check(client, data, ctx)  # again: right before the change
     return _membership(client, "group_remove_member", data, "removed")
 
 
@@ -677,6 +727,7 @@ register(
         read=False,
         run=person_reset,
         effect=person_reset_effect,
+        check=person_reset_check,
         role="operator",
         secret=("password", "link"),
         input=schema(["uid"], uid=USER, delivery=DELIVERY),
@@ -708,6 +759,7 @@ register(
         read=False,
         run=group_add_member,
         effect=group_add_member_effect,
+        check=membership_check,
         role="operator",
         input=schema(["group", "uid"], group=EXISTING_GROUP, uid=USER),
     )
@@ -718,6 +770,7 @@ register(
         read=False,
         run=group_remove_member,
         effect=group_remove_member_effect,
+        check=membership_check,
         role="operator",
         input=schema(["group", "uid"], group=EXISTING_GROUP, uid=USER),
     )

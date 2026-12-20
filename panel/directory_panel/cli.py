@@ -85,15 +85,20 @@ def execute(
         return failure("This action takes no input."), 1
     try:
         ctx = context(env, clock)
-        if env.get(ENV_PREVIEW) == "1":
-            if action.effect is None:
-                return {"format": 1, "effect": "Reads only; changes nothing."}, 0
-            return {"format": 1, "effect": action.effect(data, ctx)}, 0
-        if action.effect is not None:
-            action.effect(data, ctx)  # the same refusals as in the preview
+        preview = env.get(ENV_PREVIEW) == "1"
+        if preview and action.effect is None:
+            return {"format": 1, "effect": "Reads only; changes nothing."}, 0
+        # The same refusals in the preview as when run.
+        effect = action.effect(data, ctx) if action.effect is not None else ""
+        if preview and action.check is None:
+            return {"format": 1, "effect": effect}, 0
         with Client(
             env[ENV_URL], env.get(ENV_CA) or None, ctx.own_user, env[ENV_TOKEN], transport=transport
         ) as client:
+            if action.check is not None:
+                action.check(client, data, ctx)  # reads only
+            if preview:
+                return {"format": 1, "effect": effect}, 0
             return {"format": 1, "data": action.run(client, data, ctx)}, 0
     except (IpaError, Refusal) as exc:
         return failure(exc.message), 1

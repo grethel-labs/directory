@@ -68,6 +68,8 @@ def not_found(key: str, kind: str) -> Refused:
 class FakeIPA:
     users: dict[str, dict[str, Any]] = field(default_factory=dict)
     groups: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # FreeIPA roles with their direct members (`member_user`, `member_group`).
+    roles: dict[str, dict[str, Any]] = field(default_factory=dict)
     hosts: dict[str, dict[str, Any]] = field(default_factory=dict)
     zones: dict[str, dict[str, dict[str, list[str]]]] = field(default_factory=dict)
     password: str = PASSWORD
@@ -233,10 +235,32 @@ class FakeIPA:
         if user.get("userclass"):
             entry["userclass"] = list(user["userclass"])
         if not options.get("no_members", True):
-            groups = sorted(g for g, d in self.groups.items() if uid in d.get("member_user", []))
-            if groups:
-                entry["memberof_group"] = groups
+            entry.update(self._memberof("member_user", uid))
         return entry
+
+    def _parents(self, key: str, name: str) -> tuple[set[str], set[str]]:
+        """The groups an entry is a direct member of, and those it is in through them."""
+        direct = {g for g, d in self.groups.items() if name in d.get(key, [])}
+        seen: set[str] = set()
+        todo = list(direct)
+        while todo:
+            group = todo.pop()
+            for parent, d in self.groups.items():
+                if group in d.get("member_group", []) and parent not in seen:
+                    seen.add(parent)
+                    todo.append(parent)
+        return direct, seen - direct
+
+    def _memberof(self, key: str, name: str) -> dict[str, list[str]]:
+        """`memberof_*` and `memberofindirect_*` as FreeIPA shows them (only when not empty)."""
+        direct, indirect = self._parents(key, name)
+        roles = {r for r, d in self.roles.items() if name in d.get(key, [])}
+        groups = direct | indirect
+        through = {r for r, d in self.roles.items() if groups & set(d.get("member_group", []))}
+        through -= roles
+        found = {"memberof_group": direct, "memberofindirect_group": indirect,
+                 "memberof_role": roles, "memberofindirect_role": through}  # fmt: skip
+        return {k: sorted(v) for k, v in found.items() if v}
 
     def cmd_user_show(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
         [uid] = args
@@ -313,6 +337,7 @@ class FakeIPA:
             indirect = sorted(u for g in nested for u in g.get("member_user", []))
             if indirect:
                 entry["memberindirect_user"] = indirect
+            entry.update(self._memberof("member_group", cn))
         return entry
 
     def cmd_group_find(self, args: list[Any], options: dict[str, Any]) -> dict[str, Any]:
