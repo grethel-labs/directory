@@ -9,7 +9,7 @@ id: directory-panel
 name: Directory panel
 # Raise it with every change of this file: OpsTend offers a running panel only a higher
 # version, through a sandbox and a person's approval again.
-version: "0.3.0"
+version: "0.3.1"
 description: >-
   Shows the people, groups, DNS records and enrolled hosts of the Directory (FreeIPA)
   in OpsTend, adds people with a start password or a setup link, resets their passwords,
@@ -167,9 +167,9 @@ actions:
     label: Reset a password
     help: >-
       Gives the person a new one-time start password (the default) or setup link, shown
-      once. The old password and every old link stop working; the person chooses their
-      own password at the next sign-in. Not for this panel's account, administrators or
-      the accounts of applications.
+      once; old ones stop working and the person chooses their own at the next sign-in.
+      Not for this panel's account nor anyone with rights in the Directory
+      (administrators, applications, FreeIPA roles).
     service: panel
     command: [directory-panel, person-reset]
     role: operator
@@ -243,7 +243,10 @@ actions:
         fqdn: {type: string, title: Host name, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,6}$", maxLength: 253}
   - id: group-add-member
     label: Add a person to a group
-    help: Makes the person a direct member of the group.
+    help: >-
+      Makes the person a direct member of the group. Not for groups that carry rights in
+      the Directory (administrators, applications, a FreeIPA role, or inside such a group);
+      the preview already says so.
     service: panel
     command: [directory-panel, group-add-member]
     role: operator
@@ -257,7 +260,9 @@ actions:
         uid: {type: string, title: User name, pattern: "^[a-z_][a-z0-9_.-]{0,31}$"}
   - id: group-remove-member
     label: Remove a person from a group
-    help: Ends the person's direct membership of the group.
+    help: >-
+      Ends the person's direct membership of the group. Not for groups that carry rights in
+      the Directory; the preview already says so.
     service: panel
     command: [directory-panel, group-remove-member]
     role: operator
@@ -449,6 +454,11 @@ notes:
     Needs the Directory with scope manage: OpsTend makes a FreeIPA user
     opstend-<application> with a role of User Administrators, Group Administrators and
     read access to DNS and hosts. Locking that account or admin is refused by the panel.
+  - >-
+    The panel does not change who holds rights in the Directory: it refuses membership
+    changes in admins, trust admins, editors, opstend-applications, groups inside them and
+    groups with a FreeIPA role, and refuses to reset the password of anyone in them or
+    with a role. These are changed in FreeIPA itself.
   - >-
     A new or reset person's one-time start password or setup link is shown once, in the
     result of the job; it is never stored or logged. The person chooses their own password

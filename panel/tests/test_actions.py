@@ -303,9 +303,9 @@ def test_a_membership_the_directory_did_not_carry_out_fails() -> None:
 
 def test_groups_with_a_space_in_their_name_take_members() -> None:
     ipa = FakeIPA.sample()
-    ipa.groups["trust admins"] = {"description": "Trusts administrators group"}
-    assert ok(ipa, "group-add-member", {"group": "trust admins", "uid": "alice"})["changed"]
-    assert "alice" in ipa.groups["trust admins"]["member_user"]
+    ipa.groups["house guests"] = {"description": "Guests of the house"}
+    assert ok(ipa, "group-add-member", {"group": "house guests", "uid": "alice"})["changed"]
+    assert "alice" in ipa.groups["house guests"]["member_user"]
     # A new group still gets a name without spaces.
     _, code = run(ipa, "group-add", {"group": "new group"})
     assert code != 0
