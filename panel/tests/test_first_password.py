@@ -174,6 +174,19 @@ def test_a_reset_of_the_protected_and_of_the_panel_s_own_account_is_refused() ->
     assert ipa.random_passwords == []
 
 
+def test_a_reset_of_another_application_s_account_or_an_administrator_is_refused() -> None:
+    # A reset hands its password to the operator: never for an account another application
+    # signs in with (it would get that application's rights and stop it), nor for an
+    # administrator of the Directory.
+    ipa = FakeIPA.sample()
+    for uid, group in (("opstend-identity", "opstend-applications"), ("root2", "admins")):
+        ipa.add_user(uid, "X", "Y", groups=[group])
+        said = refused(ipa, "person-reset", {"uid": uid})
+        assert "reset" in said
+    assert ipa.random_passwords == []
+    assert not any(method == "user_mod" for method, _, _ in ipa.calls)
+
+
 def test_a_reset_of_a_name_that_does_not_exist_says_what_freeipa_said() -> None:
     assert refused(FakeIPA.sample(), "person-reset", {"uid": "nobody"}) == "nobody: user not found"
 

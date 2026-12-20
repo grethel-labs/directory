@@ -99,6 +99,9 @@ BATCH = 200  # commands in one `batch` request
 # Never locked through the panel: FreeIPA's administrator and OpsTend's own account,
 # without which OpsTend can no longer manage the Directory (or this panel's account).
 PROTECTED = frozenset({"admin", "opstend"})
+# Never reset through the panel: members of these groups (OpsTend's applications, the
+# Directory's administrators).
+UNRESETTABLE_GROUPS = frozenset({"opstend-applications", "admins"})
 # A name whose TXT records hold this was made by OpsTend (see integration/opstend/README.md).
 MARK = "made-by=opstend"
 
@@ -461,7 +464,15 @@ def person_reset(client: Client, data: dict[str, Any], ctx: Context) -> dict[str
     uid = _resettable(data, ctx)
     way = _delivery(data, ctx)
     until = _until(way, ctx)
-    shown = client.call("user_show", [uid], {"all": True})["result"]
+    shown = client.call("user_show", [uid], {"all": True, "no_members": False})["result"]
+    groups = {*many(shown, "memberof_group"), *many(shown, "memberofindirect_group")}
+    if groups & UNRESETTABLE_GROUPS:
+        # A reset hands the password to the operator: never the account of another
+        # application (its rights, and it would stop) nor an administrator's.
+        raise Refusal(
+            f"{uid} is an administrator or the account of an application; the panel does not "
+            "reset it. Use FreeIPA itself."
+        )
     classes = [c for c in many(shown, "userclass") if not c.startswith(f"{UNTIL}=")]
     wanted = [*classes, *([mark] if (mark := _marker(ctx, until)) else [])]
     options: dict[str, Any] = {"random": True}

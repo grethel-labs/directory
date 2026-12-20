@@ -168,8 +168,8 @@ actions:
     help: >-
       Gives the person a new one-time start password (the default) or setup link, shown
       once. The old password and every old link stop working; the person chooses their
-      own password at the next sign-in. The account of this panel and admin cannot be
-      reset here.
+      own password at the next sign-in. The account of this panel, admin, the Directory's
+      administrators and the accounts of applications cannot be reset here.
     service: panel
     command: [directory-panel, person-reset]
     role: operator
