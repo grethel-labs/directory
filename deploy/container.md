@@ -43,6 +43,11 @@ Copy `/etc/ipa/ca.crt` from the container using the trusted host console or pinn
 
 ## Backup and recovery
 
+`tests/integration/container-replacement.sh` checks a restore on a disposable realm: run
+`prepare` on the source before the backup and `verify` on the replacement afterwards. After
+restoring a real realm, apply again every account, host and certificate revocation made
+after the snapshot before clients reconnect: the restored data does not know them.
+
 Install Restic 0.20.0 from the [pinned artifact manifest](../config/artifacts.json) at
 `/usr/local/bin/restic`. Use a separate SFTP server and the [pinned SSH transport](../docs/operations/README.md#independent-backup-and-restore).
 The root-owned mode-0600 repository file contains a single `sftp:ALIAS:/repository/path`
