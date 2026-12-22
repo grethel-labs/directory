@@ -44,5 +44,36 @@ The [support matrix](support-matrix.md) distinguishes publisher evidence from ru
 | Encrypted container recovery | Restic 0.20.0 backed up the stopped volume to a host-key-pinned SFTP repository on a separate system. Restore refused a wrong CA fingerprint and an existing volume. With the original volume fenced, the same disposable host loaded the exact snapshot in a newly created volume and started the steady-state container. The recovered CA matched byte for byte. The independent probes passed DNS, CA-verified HTTPS, Kerberos authentication, and the user, group, host, DNS and certificate lifecycle, including new certificate issuance and revocation. |
 | OpsTend | A new Linux OpsTend instance used the default Directory choice and confirmed the endpoint over pinned HTTPS through its live system services path. A dedicated account returned the inventory it could see. A wrong CA pin gave an unavailable status and the installation opt-out disabled the connection. |
 
-Container recovery on a replacement host, x86-64 initialization and enrollment on a
-separate routed Linux site remain qualification gates. The VM profile has its own acceptance record above.
+Enrollment on a separate routed Linux site remains a qualification gate; x86-64 and
+replacement-host recovery are recorded below. The VM profile has its own acceptance record above.
+
+## 22 December container qualification on x86_64
+
+Disposable virtual machines on one host, one at a time, with a
+DNS forwarder on the Directory host itself. Image: the digests in
+`config/freeipa-image.json` (FreeIPA 4.13.4). The Debian runs pulled those digests from
+quay.io, before the copy on ghcr.io existed; Fedora and openSUSE pulled the copy.
+
+| Gate | Debian 13, Podman 5.4.2, AppArmor | Fedora 43, Podman 5.6.2, SELinux | openSUSE Tumbleweed, Podman 6.2.1, SELinux |
+| --- | --- | --- | --- |
+| Installation, then steady unit with the same CA | passed | passed | passed |
+| `tests/integration/container-smoke.sh` (user, group, host, DNS, certificate, revocation) | passed | passed | passed |
+| Allowed network reaches DNS (UDP, TCP) and HTTPS; another network and port 8443 do not; container cannot reach SSH on the host | passed | passed | passed |
+| Encrypted backup, refused while running | passed | passed | not run |
+| Restore on a replacement machine after the source was destroyed | passed (checks by hand) | passed (`container-replacement.sh verify`) | not run |
+| Restore refuses a wrong CA pin, a wrong confirmation and a damaged snapshot, leaving no volume | passed | passed | not run |
+| Restore refuses an existing volume | passed | not run | not run |
+
+- On Fedora the replacement had the same CA, forward and reverse DNS, verified HTTPS and
+  LDAPS, the marker user and group, and `kinit` with a host keytab issued before the
+  backup; it then issued and revoked a certificate. The client was that keytab, not an
+  enrolled machine.
+- The repository was served over SFTP by the source machine's own SSH server and moved to
+  the replacement as encrypted files. Capture to a separate storage system was last checked
+  on 11 December (aarch64).
+- A backup interrupted by a signal ends with a Python traceback and no receipt; the source
+  stayed healthy (checked on Debian 13).
+- Bootstrap passwords of 48 characters install; 64 characters stop the certificate
+  authority setup with `Pkcs12ImportUnknownError`.
+- Alpine 3.22: no systemd, so the Quadlet profile cannot run.
+

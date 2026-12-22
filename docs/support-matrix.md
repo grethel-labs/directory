@@ -2,8 +2,11 @@
 
 | Profile | Upstream evidence | Project qualification |
 | --- | --- | --- |
-| FreeIPA Podman container on Rocky Linux 9.9 aarch64 | Official FreeIPA AlmaLinux 9 image and Podman Quadlet. | Clean initialization, client network restrictions, persistent CA after container replacement, DNS, certificate issuance, revocation and automatic renewal passed. Encrypted off-host recovery into a new volume on the same host passed with the original CA. |
-| FreeIPA Podman container on x86_64 | Official FreeIPA image digest pinned for x86_64. | Pending container acceptance. |
+| FreeIPA Podman container on Rocky Linux 9.9 aarch64 (11 December, previous image pin) | Official FreeIPA AlmaLinux 9 image and Podman Quadlet. | Clean initialization, client network restrictions, persistent CA after container replacement, DNS, certificate issuance, revocation and automatic renewal passed. Encrypted off-host recovery into a new volume on the same host passed with the original CA. |
+| FreeIPA Podman container on Debian 13 x86_64 (the Proxmox VE and usual OpsTend base) | Unchanged copy of the official FreeIPA AlmaLinux 9 image, Podman Quadlet. | 2026-12-22, Podman 5.4.2, AppArmor: installation, restart with the same CA, container lifecycle script, client network restriction and restore onto a replacement host passed. |
+| FreeIPA Podman container on Fedora 43 x86_64 | Same image. | 2026-12-22, Podman 5.6.2, SELinux enforcing: the same checks passed; the restore was verified with the replacement script. |
+| FreeIPA Podman container on openSUSE Tumbleweed x86_64 | Same image. | 2026-12-22, Podman 6.2.1, SELinux enforcing: installation, restart, lifecycle script and network restriction passed. Restore not run. openSUSE Leap not tried. |
+| FreeIPA Podman container on Alpine 3.22 | — | 2026-12-22: does not work. The profile is a Quadlet unit that systemd runs, and Alpine uses OpenRC and has no systemd. |
 | Rocky Linux 9.9 x86_64 server on Proxmox | Official Rocky image and repositories. Red Hat documents equivalent IdM server requirements on RHEL 9. | Pending Proxmox apply and end-to-end acceptance. |
 | Rocky Linux 9.9 aarch64 disposable server | Official Rocky image and repositories. | Signed package installation, uninterrupted clean apply, live integrated service checks, zero-change reconciliation and unattended encrypted restore with pinned-CA health passed. |
 | Rocky Linux 9.9 client | Native ipa-client RPM. | Pending enrollment, access and reboot tests. |
