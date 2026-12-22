@@ -1,5 +1,7 @@
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,12 +35,42 @@ class ContainerTest(unittest.TestCase):
             self.assertIn("IP=10.20.30.10", output)
             self.assertNotIn("PublishPort", output)
             self.assertNotIn("--privileged", output)
+            self.assertIn("--hosts-file=none", output)
         self.assertIn("Secret=directory-ipa-bootstrap", boot.stdout)
         self.assertIn("DNS=10.20.20.53", boot.stdout)
         self.assertIn("Restart=no", boot.stdout)
         self.assertNotIn("Secret=", steady.stdout)
         self.assertIn("DNS=127.0.0.1", steady.stdout)
         self.assertIn("Gateway=10.20.30.1", bridge.stdout)
+        # Podman 5.4's Quadlet rejects the InterfaceName= key.
+        self.assertIn("PodmanArgs=--interface-name=gl-directory", bridge.stdout)
+        self.assertNotIn("InterfaceName=", bridge.stdout)
+
+    def test_profile_pins_the_mirrored_digests(self):
+        manifest = json.loads((ROOT / "config/freeipa-image.json").read_text())
+        sys.path.insert(0, str(ROOT / "src"))
+        from directory import container
+
+        self.assertEqual(container.IMAGE, manifest["mirror"])
+        self.assertEqual(
+            {arch: f"sha256:{digest}" for arch, digest in container.IMAGES.items()},
+            manifest["platforms"],
+        )
+
+    def test_a_forwarder_on_the_host_answers_dns_only(self):
+        rules = self.render(EXAMPLE, "--firewall")
+        self.assertEqual(rules.returncode, 0)
+        chain = rules.stdout.split("chain input {")[1].split("chain forward {")[0]
+        lines = [line.strip() for line in chain.splitlines()]
+        match = 'iifname "gl-directory" ip saddr 10.20.30.10 ip daddr { 10.20.20.53 }'
+        self.assertEqual(
+            lines[3:6],
+            [
+                f"{match} udp dport 53 accept",
+                f"{match} tcp dport 53 accept",
+                'iifname "gl-directory" drop',
+            ],
+        )
 
     def test_rejects_non_private_ip_gateway_and_unsafe_hostname(self):
         template = EXAMPLE.read_text()

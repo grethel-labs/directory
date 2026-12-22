@@ -1,10 +1,10 @@
 # Run Directory in Podman
 
-The profile uses FreeIPA's upstream AlmaLinux 9 image, pinned per architecture. It runs one systemd container in an isolated user namespace, with SELinux labels, a read-only root filesystem and a persistent `directory-ipa-data` volume. Use a dedicated Linux host or VM with Podman 5.8, nftables and cgroups v2. The host can run other tasks that do not depend on Directory, including independent recovery access.
+The profile uses FreeIPA's upstream AlmaLinux 9 image, pinned per architecture by digest. It is pulled from an unchanged copy at `ghcr.io/grethel-labs/directory-freeipa`, because quay.io removes superseded digests ([source and digest](../config/freeipa-image.json)). It runs one systemd container in an isolated user namespace, with SELinux labels, a read-only root filesystem and a persistent `directory-ipa-data` volume. Use a dedicated Linux host or VM with Podman 5.4 or newer, nftables and cgroups v2. The host can run other tasks that do not depend on Directory, including independent recovery access.
 
 ## Prepare the private host
 
-1. Reserve a dedicated, routable RFC 1918 subnet, static container address, private FQDN and DNS namespace. The first usable address is the Podman bridge gateway. The manifest supports a private `.internal`, `.home.arpa` or `.test` subdomain, and an IPv4 reverse zone on an octet boundary. Set reachable private upstream resolvers and independently synchronize the host clock.
+1. Reserve a dedicated, routable RFC 1918 subnet, static container address, private FQDN and DNS namespace. The first usable address is the Podman bridge gateway. The manifest supports a private `.internal`, `.home.arpa` or `.test` subdomain, and an IPv4 reverse zone on an octet boundary. Set reachable private upstream resolvers, on other machines or on an address of the Directory host itself (not loopback; the firewall then admits DNS to it and nothing else), and independently synchronize the host clock.
 2. The Quadlet puts the service address directly on a dedicated Podman bridge. Route access to the service IP through its Linux host and use the network boundary to allow only the approved client networks on TCP 53, 80, 88, 389, 443, 464 and 636 and UDP 53, 88 and 464. Permit container-initiated DNS only to the approved forwarders. The Quadlet does not publish ports on the host. Enter the allowed source prefixes under `client_networks`. Its nftables table permits the required IPA ports from those networks and permits container-initiated traffic only for DNS to the configured resolvers. IPv6 and public exposure are outside this profile. Use routed private networks or a VPN and delegate the IPA zones to the private address from your existing resolver.
 3. Reserve a non-overlapping 65,536-ID `containers` range in both `/etc/subuid` and `/etc/subgid`. The dedicated profile uses the same range on recovery. Set aside at least 4 GiB of RAM and space for the filesystem, backups and directory data.
 4. Copy [container.toml](../examples/container.toml) into your local deployment configuration and set the approved site values. Use Python 3.12 or newer on the controller. Mount or supply two different random passwords from protected files (24–128 ASCII letters, digits, or `_+-`, mode 0400 or 0600). Keep the Directory Manager password in independent recovery storage.
@@ -73,6 +73,8 @@ sudo python3.12 bin/container-recovery restore --config local/container.toml \
   --snapshot FULL_SNAPSHOT_ID --ca-sha256 TRUSTED_CA_SHA256 \
   --confirm-fenced-host ipa01.ipa.lab.test
 ```
+
+A snapshot is bound to the image digest it was taken with. Restore it with the Directory version that took it.
 
 Restore verifies the encrypted snapshot contents, the IPA identity, CA fingerprint and
 ownership before it places the recovered volume. The existing volume is protected from
