@@ -209,8 +209,10 @@ def install_options(conf, admin_file, manager_file):
         if path.stat().st_size > 256:
             raise InvalidConfig
     admin, manager = (path.read_text(encoding="ascii").rstrip("\n") for path in paths)
+    # With 64 characters the CA setup fails (PKCS#12 import of the RA certificate).
+    # 48 is the longest length that was installed successfully.
     if admin == manager or any(
-        not re.fullmatch(r"[a-zA-Z0-9_+-]{24,128}", p) for p in (admin, manager)
+        not re.fullmatch(r"[a-zA-Z0-9_+-]{24,48}", p) for p in (admin, manager)
     ):
         raise InvalidConfig
     domain = conf["domain"]

@@ -122,3 +122,26 @@ class ContainerTest(unittest.TestCase):
                 )
             self.assertEqual(result.returncode, 0)
             self.assertNotIn("temporary-test-", result.stdout + result.stderr)
+
+    def test_bootstrap_refuses_passwords_the_ca_setup_cannot_import(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            for name, value in (("admin", "a" * 49), ("manager", "b" * 48)):
+                (root / name).write_text(value + "\n")
+                (root / name).chmod(0o600)
+            result = subprocess.run(
+                [
+                    str(ROOT / "bin/container"),
+                    "bootstrap-secret",
+                    "--config",
+                    str(EXAMPLE),
+                    "--admin-file",
+                    str(root / "admin"),
+                    "--manager-file",
+                    str(root / "manager"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2)

@@ -32,6 +32,7 @@ jobs:
           sh -n tests/recovery/verify-restore.sh
           sh -n tests/integration/account-lifecycle.sh
           sh -n tests/integration/container-smoke.sh
+          sh -n tests/integration/container-replacement.sh
           sh -n tests/integration/renewal-timer.sh
       - name: Verify the collection and check playbook syntax
         env:
