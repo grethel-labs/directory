@@ -15,6 +15,16 @@ jobs:
           python-version: '3.12'
       - run: python3 -m pip install --require-hashes -r requirements.txt
       - run: python3 -m unittest discover -s tests
+      - name: The pinned FreeIPA image still resolves
+        run: |
+          mirror="$(jq -er .mirror config/freeipa-image.json)"
+          index="$(jq -er .digest config/freeipa-image.json)"
+          raw() { skopeo inspect --raw --no-creds --retry-times 3 "docker://$mirror@$1"; }
+          for digest in "$index" $(jq -er '.platforms[]' config/freeipa-image.json); do
+            [ "sha256:$(raw "$digest" | sha256sum | cut -d' ' -f1)" = "$digest" ]
+          done
+          [ "$(raw "$index" | jq -c '[.manifests[].digest] | sort')" = \
+            "$(jq -c '[.platforms[]] | sort' config/freeipa-image.json)" ]
       - name: Check repository whitespace and executable syntax
         run: |
           git show --check --oneline HEAD
@@ -22,6 +32,7 @@ jobs:
           sh -n tests/recovery/verify-restore.sh
           sh -n tests/integration/account-lifecycle.sh
           sh -n tests/integration/container-smoke.sh
+          sh -n tests/integration/container-replacement.sh
           sh -n tests/integration/renewal-timer.sh
       - name: Verify the collection and check playbook syntax
         env:

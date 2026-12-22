@@ -20,10 +20,12 @@ from directory.cli import (
     reverse_zone,
 )
 
-IMAGE = "quay.io/freeipa/freeipa-server:almalinux-9"
+# Our unchanged copy: quay.io removes superseded digests. Source and index digest are in
+# config/freeipa-image.json.
+IMAGE = "ghcr.io/grethel-labs/directory-freeipa"
 IMAGES = {
-    "x86_64": "3458f4efd6c670973e6f54f1dd3f7510c353d00a1d08e9fd13db8c858d3db332",
-    "aarch64": "f04afc803050d16e55ff6787e4ce16e00b686eeb17c5d05d9389593120076c59",
+    "x86_64": "37504b9c08c99b736ffd9e4ead0feef1e212af7cd214ed1b0f64ce79fcb38305",
+    "aarch64": "92ca557f03723b9127eaa04da1588df587a958d7fc0ce51188c02b60f9addd9e",
 }
 SECRET = "directory-ipa-bootstrap"
 VOLUME = "directory-ipa-data"
@@ -124,7 +126,7 @@ def quadlet(conf, bootstrap=False):
         "ReadOnly=true",
         f"Volume={VOLUME}:/data:Z",
         "Environment=IPA_SERVER_IP=no-update",
-        "PodmanArgs=--systemd=always --userns=auto:size=65536 --pids-limit=2048",
+        "PodmanArgs=--systemd=always --userns=auto:size=65536 --pids-limit=2048 --hosts-file=none",
         "HealthCmd=ipactl status",
         "HealthInterval=30s",
         "HealthTimeout=15s",
@@ -159,7 +161,8 @@ def quadlet(conf, bootstrap=False):
 def network(conf):
     subnet = ipaddress.IPv4Network(conf["subnet"])
     return (
-        f"[Network]\nInterfaceName={BRIDGE}\nDisableDNS=true\n"
+        # Podman 5.4 has no InterfaceName= key.
+        f"[Network]\nPodmanArgs=--interface-name={BRIDGE}\nDisableDNS=true\n"
         f"Subnet={subnet}\nGateway={subnet.network_address + 1}\n"
     )
 
@@ -182,6 +185,8 @@ table inet grethel_directory {{
   chain input {{
     type filter hook input priority -10; policy accept;
     iifname "{BRIDGE}" ct state established,related accept
+    iifname "{BRIDGE}" ip saddr {address} ip daddr {{ {resolvers} }} udp dport 53 accept
+    iifname "{BRIDGE}" ip saddr {address} ip daddr {{ {resolvers} }} tcp dport 53 accept
     iifname "{BRIDGE}" drop
   }}
   chain forward {{
@@ -204,8 +209,10 @@ def install_options(conf, admin_file, manager_file):
         if path.stat().st_size > 256:
             raise InvalidConfig
     admin, manager = (path.read_text(encoding="ascii").rstrip("\n") for path in paths)
+    # With 64 characters the CA setup fails (PKCS#12 import of the RA certificate).
+    # 48 is the longest length that was installed successfully.
     if admin == manager or any(
-        not re.fullmatch(r"[a-zA-Z0-9_+-]{24,128}", p) for p in (admin, manager)
+        not re.fullmatch(r"[a-zA-Z0-9_+-]{24,48}", p) for p in (admin, manager)
     ):
         raise InvalidConfig
     domain = conf["domain"]
