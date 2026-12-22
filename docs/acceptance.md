@@ -76,4 +76,3 @@ quay.io, before the copy on ghcr.io existed; Fedora and openSUSE pulled the copy
 - Bootstrap passwords of 48 characters install; 64 characters stop the certificate
   authority setup with `Pkcs12ImportUnknownError`.
 - Alpine 3.22: no systemd, so the Quadlet profile cannot run.
-
