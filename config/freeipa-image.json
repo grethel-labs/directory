@@ -1,0 +1,8 @@
+{
+  "source": "quay.io/freeipa/freeipa-server",
+  "source_tag": "almalinux-9-4.13.4",
+  "digest": "sha256:236fb7ba40302fd6f4a530f14c97e83e898eb301b7cf72d76fa0cad51e51e4e9",
+  "mirror": "ghcr.io/grethel-labs/directory-freeipa",
+  "recipe": "https://github.com/freeipa/freeipa-container",
+  "recipe_license": "Apache-2.0"
+}
