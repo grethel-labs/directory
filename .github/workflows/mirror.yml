@@ -1,0 +1,55 @@
+name: Mirror the FreeIPA image
+
+# quay.io moves the upstream tags and removes the digest they pointed to within days, so a
+# pin on quay.io stops resolving. This copies the image named in config/freeipa-image.json,
+# unchanged and with its digest, to ghcr.io. Nothing else writes that package.
+on:
+  push:
+    branches: [main]
+    paths:
+      - config/freeipa-image.json
+      - .github/workflows/mirror.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push the copy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Copy the image with its digest
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          value() { jq -er ".$1" config/freeipa-image.json; }
+          source="$(value source)@$(value digest)"
+          mirror="$(value mirror)"
+          digest="$(value digest)"
+          tag="$(value source_tag)-${digest:7:12}"
+          printf '%s' "$TOKEN" | skopeo login --username "$ACTOR" --password-stdin ghcr.io
+          if skopeo inspect --raw "docker://$mirror@$digest" >/dev/null 2>&1; then
+            echo "Already mirrored."
+          else
+            skopeo copy --all --preserve-digests --retry-times 3 \
+              "docker://$source" "docker://$mirror:$tag"
+          fi
+      - name: The copy resolves without credentials under the same digest
+        run: |
+          value() { jq -er ".$1" config/freeipa-image.json; }
+          digest="$(value digest)"
+          skopeo logout ghcr.io
+          got="sha256:$(skopeo inspect --raw --no-creds "docker://$(value mirror)@$digest" | sha256sum | cut -d' ' -f1)"
+          [ "$got" = "$digest" ]
